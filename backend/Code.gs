@@ -8,7 +8,7 @@
  * Bump BACKEND_VERSION on every change, so the page shows whether a redeploy took effect.
  */
 
-const BACKEND_VERSION = 'smoke-1';
+const BACKEND_VERSION = 'smoke-2';
 const TZ = 'Asia/Bangkok';
 const TRADING_DAY_START_HOUR = 7; // PRD section 5: trading day runs 07:00 to 06:59 Bangkok
 
