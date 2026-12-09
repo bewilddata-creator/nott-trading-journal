@@ -6,7 +6,7 @@ export const WEB_APP_URLS = {
 };
 
 // Google OAuth client ID for Sign in with Google (filled in Task 10).
-export const OAUTH_CLIENT_ID = '';
+export const OAUTH_CLIENT_ID = '893865037968-r2cda1qkdeiigqli24n6ducqcgdg4pvk.apps.googleusercontent.com';
 
 export function pickWebAppUrl(hostname, urls = WEB_APP_URLS) {
   const local = hostname === 'localhost' || hostname === '127.0.0.1';
