@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sheetYears, matchesSearch, sheetRows } from '../../web/js/sheet/model.js';
+import { sheetYears, matchesSearch, sheetRows, periodInvalid } from '../../web/js/sheet/model.js';
 
 const T = (o) => ({
   id: 'x', status: 'closed', date_opened: '2026-12-01', date_sold: '2026-12-05', market: 'Gold', instrument: 'XAU',
@@ -30,14 +30,73 @@ test('queued rows without created_at sort first within a date', () => {
   assert.deepEqual(sheetRows(data, { year: '2026' }).map((r) => r.id), ['q', 'a']);
 });
 
-test('year and month filters', () => {
-  const data = { trades: [
-    T({ id: 'dec', date_sold: '2026-12-05' }), T({ id: 'nov', date_sold: '2026-11-05' }), T({ id: 'old', date_sold: '2025-12-05' }),
-  ] };
-  assert.deepEqual(sheetRows(data, { year: 2026 }).map((r) => r.id), ['dec', 'nov']);
-  assert.deepEqual(sheetRows(data, { year: 2026, month: 12 }).map((r) => r.id), ['dec']);
-  assert.deepEqual(sheetRows(data, { year: 2026, month: '11' }).map((r) => r.id), ['nov']);
-  assert.deepEqual(sheetRows(data, { year: 2026, month: '' }).length, 2);
+const PD = { trades: [
+  T({ id: 'dec', date_sold: '2026-12-05' }), T({ id: 'nov', date_sold: '2026-11-05' }), T({ id: 'old', date_sold: '2025-12-05' }),
+] };
+const ids = (data, f, today) => sheetRows(data, f, today).map((r) => r.id);
+
+test('period year (default)', () => {
+  assert.deepEqual(ids(PD, { year: 2026 }), ['dec', 'nov']);
+  assert.deepEqual(ids(PD, { period: 'year', year: 2026, month: 12 }), ['dec', 'nov']);
+});
+test('period month', () => {
+  assert.deepEqual(ids(PD, { period: 'month', year: 2026, month: 11 }), ['nov']);
+  assert.deepEqual(ids(PD, { period: 'month', year: 2026, month: '12' }), ['dec']);
+});
+test('period all', () => {
+  assert.deepEqual(ids(PD, { period: 'all', year: 2026 }), ['dec', 'nov', 'old']);
+});
+test('period range inclusive', () => {
+  assert.deepEqual(ids(PD, { period: 'range', from: '2026-11-05', to: '2026-12-05' }), ['dec', 'nov']);
+});
+test('range with only from / only to / neither', () => {
+  assert.deepEqual(ids(PD, { period: 'range', from: '2026-11-06' }), ['dec']);
+  assert.deepEqual(ids(PD, { period: 'range', to: '2026-11-05' }), ['nov', 'old']);
+  assert.deepEqual(ids(PD, { period: 'range' }), ['dec', 'nov', 'old']);
+});
+test('from after to shows no closed trades but keeps open ones', () => {
+  const data = { trades: [...PD.trades, T({ id: 'o', status: 'open', date_sold: '' })] };
+  const f = { period: 'range', from: '2026-12-06', to: '2026-11-01' };
+  assert.deepEqual(ids(data, f), ['o']);
+  assert.equal(periodInvalid(f), true);
+  assert.equal(periodInvalid({ period: 'range', from: '2026-12-06' }), false);
+  assert.equal(periodInvalid({ period: 'range', to: '2026-12-06' }), false);
+  assert.equal(periodInvalid({ period: 'range' }), false);
+  assert.equal(periodInvalid({ period: 'year', from: '2026-12-06', to: '2026-11-01' }), false);
+});
+test('open trades ignore the period', () => {
+  const data = { trades: [T({ id: 'o', status: 'open', date_opened: '2024-01-01', date_sold: '' }), ...PD.trades] };
+  assert.deepEqual(ids(data, { period: 'range', from: '2026-12-01', to: '2026-12-31' }), ['o', 'dec']);
+});
+
+test('days held', () => {
+  const d = (o, today) => sheetRows({ trades: [T(o)] }, { period: 'all' }, today)[0].daysHeld;
+  assert.equal(d({ date_opened: '2026-12-01', date_sold: '2026-12-05' }), '4');
+  assert.equal(d({ date_opened: '2026-12-05', date_sold: '2026-12-05' }), '0');
+  assert.equal(d({ status: 'open', date_opened: '2026-12-01', date_sold: '' }, '2026-12-09'), '8');
+  assert.equal(d({ date_opened: '' }), '');
+  assert.equal(d({ date_opened: 'junk' }), '');
+  assert.equal(d({ date_sold: 'junk' }), '');
+  assert.equal(d({ status: 'open', date_opened: '2026-12-01', date_sold: '' }), '');
+});
+
+test('qty and size lines', () => {
+  const data = {
+    trades: [T({ id: 't' }), T({ id: 'e', date_sold: '2026-12-06' })],
+    sizes: [
+      { trade_id: 't', seq: 2, date: '2026-12-02', size: 8000 },
+      { trade_id: 't', seq: 1, date: '2026-12-01', size: 12000 },
+      { trade_id: 't', seq: 3, date: '2026-12-03', size: 500 },
+    ],
+  };
+  const rows = Object.fromEntries(sheetRows(data, { year: 2026 }).map((r) => [r.id, r]));
+  assert.equal(rows.t.qty, 3);
+  assert.deepEqual(rows.t.sizeLines, [
+    { date: '1 Dec 2026', size: '12,000' }, { date: '2 Dec 2026', size: '8,000' }, { date: '3 Dec 2026', size: '500' },
+  ]);
+  assert.equal(rows.e.qty, 0);
+  assert.deepEqual(rows.e.sizeLines, []);
+  assert.equal('sizes' in rows.t, false);
 });
 
 test('grade none, and other filters apply to open rows too', () => {
@@ -62,13 +121,12 @@ test('search: Thai substring, mixed case, trimmed, empty matches all', () => {
   assert.deepEqual(sheetRows(data, { year: 2026, search: 'PULL' }).map((r) => r.id), ['a']);
 });
 
-test('sizes text and formats', () => {
+test('formats', () => {
   const data = {
     trades: [T({ id: 't', total_size: 20000, entry_price: 0.0000123, exit_price: 2000, total_vol: 0.00001 })],
     sizes: [{ trade_id: 't', seq: 2, date: '', size: 8000 }, { trade_id: 't', seq: 1, date: '', size: 12000 }, { trade_id: 'z', seq: 1, size: 5 }],
   };
   const [r] = sheetRows(data, { year: 2026 });
-  assert.equal(r.sizes, '12,000 + 8,000');
   assert.equal(r.totalSize, '20,000');
   assert.equal(r.entry, '0.0000123');
   assert.equal(r.exit, '2,000.00');
@@ -103,7 +161,6 @@ test('negative pl sign, missing arrays tolerated', () => {
   const [r] = sheetRows({ trades: [T({ profit_loss: -684.07 })] }, { year: 2026 });
   assert.equal(r.pl, '−684.07');
   assert.equal(r.plSign, 'neg');
-  assert.equal(r.sizes, '');
   assert.deepEqual(sheetRows({}, { year: 2026 }), []);
 });
 

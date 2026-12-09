@@ -1,5 +1,5 @@
-import { formatSigned, formatMin } from '../format.js';
-import { formatDateLong } from '../dates.js';
+import { formatSigned, formatMin, formatNumber } from '../format.js';
+import { formatDateLong, daysBetween } from '../dates.js';
 
 const SEARCH_FIELDS = ['instrument', 'market', 'strategy', 'rule_break', 'type', 'feeling_before', 'feeling_during', 'feeling_after', 'grade_note'];
 
@@ -37,7 +37,24 @@ function compare(dateKey) {
   };
 }
 
-function toRow(trade, sizes, fees) {
+const validYmd = (v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(v));
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+};
+
+function heldDays(trade, today) {
+  const end = trade.status === 'open' ? today : trade.date_sold;
+  if (!validYmd(trade.date_opened) || !validYmd(end)) return '';
+  return formatNumber(daysBetween(trade.date_opened, end), 0);
+}
+
+export function periodInvalid({ period, from = '', to = '' } = {}) {
+  return period === 'range' && !!from && !!to && from > to;
+}
+
+function toRow(trade, sizes, fees, today) {
   const open = trade.status === 'open';
   const mine = sizes.filter((s) => s.trade_id === trade.id).sort((a, b) => a.seq - b.seq);
   const linked = fees.filter((f) => f.trade_id === trade.id);
@@ -53,7 +70,9 @@ function toRow(trade, sizes, fees) {
     name: trade.instrument,
     dateSold: open ? 'Open' : formatDateLong(trade.date_sold),
     type: trade.type,
-    sizes: mine.map((s) => formatMin(s.size, 0)).join(' + '),
+    qty: mine.length,
+    daysHeld: heldDays(trade, today),
+    sizeLines: mine.map((s) => ({ date: formatDateLong(s.date), size: formatMin(s.size, 0) })),
     totalSize: formatMin(trade.total_size, 0),
     totalVol: formatMin(trade.total_vol, 4),
     strategy: trade.strategy,
@@ -74,7 +93,7 @@ function toRow(trade, sizes, fees) {
   };
 }
 
-export function sheetRows(data, { year, search = '', market = '', instrument = '', grade = '', type = '', month = '' } = {}) {
+export function sheetRows(data, { period = 'year', year, month = '', from = '', to = '', search = '', market = '', instrument = '', grade = '', type = '' } = {}, today = '') {
   const trades = (data && data.trades) || [];
   const sizes = (data && data.sizes) || [];
   const fees = (data && data.fees) || [];
@@ -89,13 +108,14 @@ export function sheetRows(data, { year, search = '', market = '', instrument = '
     matchesSearch(t, search);
 
   const open = trades.filter((t) => t.status === 'open' && passes(t)).sort(compare('date_opened'));
+  const inPeriod = (d) => {
+    if (period === 'all') return true;
+    if (period === 'range') return !periodInvalid({ period, from, to }) && (!from || d >= from) && (!to || d <= to);
+    if (yearOf(d) !== y) return false;
+    return period !== 'month' || Number(d.slice(5, 7)) === m;
+  };
   const closed = trades
-    .filter((t) => {
-      if (t.status !== 'closed' || !passes(t)) return false;
-      const d = str(t.date_sold);
-      if (yearOf(d) !== y) return false;
-      return !m || Number(d.slice(5, 7)) === m;
-    })
+    .filter((t) => t.status === 'closed' && passes(t) && inPeriod(str(t.date_sold)))
     .sort(compare('date_sold'));
-  return [...open, ...closed].map((t) => toRow(t, sizes, fees));
+  return [...open, ...closed].map((t) => toRow(t, sizes, fees, today));
 }
