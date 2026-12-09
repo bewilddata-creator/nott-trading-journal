@@ -194,11 +194,41 @@ test('a stale in-flight refresh does not hide a just-saved trade', async () => {
   assert.equal(store.loadCache().version, 5);
 });
 
-test('a bootstrap result older than the cache is ignored', async () => {
+test('a lower version with no write since the refresh started is accepted', async () => {
   const { sync, data, store } = setup({ bootstrap: () => baseData({ version: 2 }) });
   await sync.refresh();
+  assert.equal(data.length, 1);
+  assert.equal(store.loadCache().version, 2);
+});
+
+test('a cache from another backend is ignored: no since, and the result replaces it', async () => {
+  const { store, calls, data } = setup({ bootstrap: () => baseData({ version: 1 }) });
+  store.saveCache(baseData({ version: 7, source: 'https://a.example/exec' }));
+  const sync = createSync({
+    api: { async call(action, payload) { calls.push({ action, payload }); return baseData({ version: 1 }); } },
+    store,
+    source: 'https://b.example/exec',
+    onData: (d) => data.push(d),
+  });
+  await sync.refresh();
+  assert.deepEqual(calls[calls.length - 1], { action: 'bootstrap', payload: {} });
+  assert.equal(store.loadCache().version, 1);
+  assert.equal(store.loadCache().source, 'https://b.example/exec');
+  assert.equal(data.length, 1);
+});
+
+test('a cache from the same backend is used for since and unchanged', async () => {
+  const { store, calls, data } = setup();
+  store.saveCache(baseData({ version: 7, source: 'https://a.example/exec' }));
+  const sync = createSync({
+    api: { async call(action, payload) { calls.push({ action, payload }); return { unchanged: true, version: 7 }; } },
+    store,
+    source: 'https://a.example/exec',
+    onData: (d) => data.push(d),
+  });
+  await sync.refresh();
+  assert.deepEqual(calls[calls.length - 1], { action: 'bootstrap', payload: { since: 7 } });
   assert.equal(data.length, 0);
-  assert.equal(store.loadCache().version, 3);
 });
 
 test('a save made right after awaiting the post-flush refresh is sent', async () => {

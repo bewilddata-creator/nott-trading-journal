@@ -3,12 +3,21 @@
 const REJECTED = new Set(['invalid', 'conflict', 'has_fees']);
 const noop = () => {};
 
-export function createSync({ api, store, onData = noop, onStatus = noop, onRejected = noop, isActive = () => true }) {
+export function createSync({ api, store, source, onData = noop, onStatus = noop, onRejected = noop, isActive = () => true }) {
   let state = 'saved';
   let flushing = null;
   let running = false;
   let refreshing = null;
   let lastEmitted = null;
+  let confirmedWrites = 0;
+
+  // The cache belongs to one backend; a cache stamped by another is no cache.
+  function readCache() {
+    const cached = store.loadCache();
+    if (!cached) return null;
+    if (source !== undefined && cached.source !== source) return null;
+    return cached;
+  }
 
   function status() {
     return { state, pending: store.queue().length };
@@ -36,13 +45,16 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
     if (refreshing) return refreshing;
     refreshing = (async () => {
       try {
-        const cached = store.loadCache();
+        const cached = readCache();
+        const writesAtStart = confirmedWrites;
         const result = await api.call('bootstrap', cached ? { since: cached.version } : {});
         // The session may have ended while the request was in flight.
         if (!isActive()) return;
         if (result && result.unchanged) return;
-        if (cached && result && result.version < cached.version) return;
-        store.saveCache(result);
+        // Only a write confirmed since this refresh began can make the result stale;
+        // otherwise a lower version means the counter was reset, so accept it.
+        if (cached && result && result.version < cached.version && confirmedWrites !== writesAtStart) return;
+        store.saveCache({ ...result, source });
         showData(result);
       } catch {
         // Keep showing the cache; an unauthorized error is handled by the api hook.
@@ -74,12 +86,13 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
         try {
           await api.call(item.action, item.payload);
           store.dequeue(item.id);
+          confirmedWrites++;
           if (!isActive()) return settleInactive();
         } catch (err) {
           if (REJECTED.has(err?.code)) {
             store.dequeue(item.id);
             onRejected(item, err.code);
-            showData(store.loadCache());
+            showData(readCache());
             continue;
           }
           // network, server, unauthorized and anything unexpected: keep the item.
@@ -101,10 +114,10 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
 
   async function save(action, payload) {
     store.enqueue({ action, payload });
-    showData(store.loadCache());
+    showData(readCache());
     setState(state === 'saving' ? 'saving' : 'pending');
     return flush();
   }
 
-  return { save, flush, refresh, status };
+  return { save, flush, refresh, status, cached: readCache };
 }

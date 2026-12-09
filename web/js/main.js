@@ -24,8 +24,10 @@ const PAGES = {
 let data = null;
 let main = null;
 
+const webAppUrl = pickWebAppUrl(location.hostname, WEB_APP_URLS);
+
 const api = createApi({
-  url: pickWebAppUrl(location.hostname, WEB_APP_URLS),
+  url: webAppUrl,
   getToken: () => session.getToken(),
   onUnauthorized: () => {
     if (!main) return; // login page already showing
@@ -37,6 +39,7 @@ const api = createApi({
 const sync = createSync({
   api,
   store,
+  source: webAppUrl,
   isActive: () => main !== null, // expiry is handled by the server's unauthorized reply
   onData: (d) => {
     data = d;
@@ -94,7 +97,7 @@ function boot() {
     onSignOut: signOut,
     onRetry: () => sync.flush(),
   });
-  data = store.applyQueue(store.loadCache());
+  data = store.applyQueue(sync.cached());
   setStatus(sync.status());
   renderRoute();
   if (store.queue().length) sync.flush();
