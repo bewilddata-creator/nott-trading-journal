@@ -29,6 +29,7 @@ function loadTab_(tabName) {
   return { sheet: sheet, spec: spec, index: index, width: values[0].length, rows: rows, sheetRows: lastRow - 1 };
 }
 
+// In-memory rows hold unescaped text; every string cell is escaped once here, at write time.
 // Writes tab.rows from row 2 in one call; rows beyond the new count are blanked in the same rectangle.
 function saveTab_(tab, previousRowCount) {
   var total = Math.max(tab.rows.length, previousRowCount || 0, tab.sheetRows || 0);
@@ -36,7 +37,7 @@ function saveTab_(tab, previousRowCount) {
   var out = [];
   for (var i = 0; i < total; i++) {
     if (i < tab.rows.length) {
-      out.push(tab.rows[i]);
+      out.push(tab.rows[i].map(function (v) { return typeof v === 'string' ? escapeText_(v) : v; }));
     } else {
       var blank = [];
       for (var j = 0; j < tab.width; j++) blank.push('');
@@ -69,7 +70,6 @@ function cellFromValue_(v, header, spec) {
   if (typeof v === 'string' && v === '') return '';
   if (spec.dates.indexOf(header) !== -1 && typeof v === 'string') return dateCell_(v);
   if (spec.datetimes.indexOf(header) !== -1 && typeof v === 'string') return new Date(v);
-  if (typeof v === 'string') return escapeText_(v);
   return v;
 }
 

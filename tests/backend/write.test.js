@@ -124,3 +124,12 @@ test('withLock_ unchanged signal skips the bump and returns value', () => {
   assert.equal(b.ctx.getVersion_(), v);
   assert.equal(b.lock.releaseCount, 1);
 });
+
+test('untouched rows keep their text escaped when another row is saved', () => {
+  const b = load(2);
+  edit(b, (tab) => b.ctx.setCells_(tab, tab.rows[0], { feeling_before: '=X' }));
+  edit(b, (tab) => b.ctx.setCells_(tab, tab.rows[1], { instrument: 'MSFT' }));
+  const col = b.ctx.loadTab_('Trades').index.feeling_before;
+  assert.equal(b.ss.lastWrite[0][col], "'=X");
+  assert.equal(b.ctx.readTable_('Trades')[0].feeling_before, '=X');
+});
