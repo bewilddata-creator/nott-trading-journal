@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatNumber, formatSigned, parseNumber, reformatTyping } from '../../web/js/format.js';
+import { formatNumber, formatSigned, parseNumber, pasteResult, reformatTyping } from '../../web/js/format.js';
 
 test('formatNumber groups and fixes decimals', () => {
   assert.equal(formatNumber(55524, 2), '55,524.00');
@@ -65,4 +65,37 @@ test('reformatTyping handles signs and stray characters', () => {
   assert.equal(reformatTyping('', 0, { decimals: 2 }).text, '');
   assert.equal(reformatTyping('12345', 5, { decimals: 0 }).text, '12,345');
   assert.equal(reformatTyping('1.5', 3, { decimals: 0 }).text, '1');
+});
+
+test('pasteResult never silently changes a pasted value', () => {
+  const o = { decimals: 2, allowNegative: true };
+  for (const bad of ['1,2,3', '1.2.3', '1,5', '12abc', '1e5', '5-3', '$1,000', '14 000']) {
+    assert.deepEqual(pasteResult(bad, o), { text: bad, ok: false }, bad);
+  }
+  assert.deepEqual(pasteResult('14000', o), { text: '14,000', ok: true });
+  assert.equal(pasteResult('-3.2', o).ok, true);
+  assert.deepEqual(pasteResult('-3.2', { decimals: 2, allowNegative: false }), { text: '-3.2', ok: false });
+  assert.deepEqual(pasteResult('1234.567', { decimals: 2 }), { text: '1234.567', ok: false });
+});
+
+test('Delete before a comma also removes the digit after it', () => {
+  // '1|,000' + Delete -> raw '1000', caret 1
+  assert.deepEqual(
+    reformatTyping('1000', 1, { decimals: 2, inputType: 'deleteContentForward', prevText: '1,000' }),
+    { text: '100', caret: 1 });
+});
+
+test('Backspace after a comma also removes the digit before it', () => {
+  assert.deepEqual(
+    reformatTyping('1000', 1, { decimals: 2, inputType: 'deleteContentBackward', prevText: '1,000' }),
+    { text: '000', caret: 0 });
+  assert.deepEqual(
+    reformatTyping('12345', 2, { decimals: 2, inputType: 'deleteContentBackward', prevText: '12,345' }),
+    { text: '1,345', caret: 1 });
+});
+
+test('deleting a digit (not a comma) is unaffected by prevText', () => {
+  assert.deepEqual(
+    reformatTyping('1,00', 4, { decimals: 2, inputType: 'deleteContentBackward', prevText: '1,000' }),
+    { text: '100', caret: 3 });
 });
