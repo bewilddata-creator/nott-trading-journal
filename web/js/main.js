@@ -7,8 +7,8 @@ import { parseRoute } from './router.js';
 import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
 import { renderLogin } from './views/login.js';
 import { renderPlaceholder } from './views/placeholder.js';
-import { renderTrades } from './views/trades.js';
-import { showNotice, clearNotice } from './ui/notice.js';
+import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
+import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
 import { tradingDate } from './dates.js';
 
 const root = document.getElementById('app');
@@ -28,12 +28,6 @@ let data = null;
 let main = null;
 // The first load failed and there is no cached copy to show.
 let loadFailed = false;
-
-const NOTICES = {
-  conflict: 'This was changed on another device. Reload to see the latest.',
-  has_fees: 'This trade has fee entries. Delete them or move them to another position first.',
-  invalid: (field) => `A change could not be saved (${field || 'unknown field'}).`,
-};
 
 const webAppUrl = pickWebAppUrl(location.hostname, WEB_APP_URLS);
 
@@ -60,7 +54,7 @@ const sync = createSync({
   onStatus: setStatus,
   onRejected: (item, code, field) => {
     if (code === 'conflict') {
-      showNotice(NOTICES.conflict, {
+      showNotice(NOTICE_COPY.conflict, {
         actionLabel: 'Reload',
         onAction: () => {
           sync.refresh();
@@ -68,10 +62,12 @@ const sync = createSync({
         },
       });
     } else if (code === 'has_fees') {
-      showNotice(NOTICES.has_fees);
+      showNotice(NOTICE_COPY.has_fees);
     } else {
-      showNotice(NOTICES.invalid(field));
+      showNotice(NOTICE_COPY.invalid(field));
     }
+    // The open edit form must not adopt what the server holds after its write was refused.
+    tradesRejected(item, code);
   },
   onRefreshError: () => {
     if (data != null || loadFailed) return;
@@ -109,6 +105,7 @@ function renderRoute() {
   if (!main) return;
   const { page, id } = parseRoute(location.hash);
   setActiveNav(page);
+  if (page !== 'trades' || data == null) leaveTrades();
   if (data == null) {
     const tile = document.createElement('section');
     tile.className = 'tile';
@@ -126,6 +123,7 @@ function renderRoute() {
 }
 
 function showLogin(message = null) {
+  leaveTrades();
   main = null;
   renderLogin(root, {
     clientId: OAUTH_CLIENT_ID,

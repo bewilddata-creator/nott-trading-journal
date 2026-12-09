@@ -213,3 +213,20 @@ export function openLabel(trade, daysHeld, today) {
   const opened = sameYear ? long.replace(/ \d{4}$/, '') : long;
   return `${str(trade.instrument)} ${type} · opened ${opened} · ${daysHeld} ${daysHeld === 1 ? 'day' : 'days'}`;
 }
+
+// What the edit view does when new data arrives for the trade it is editing.
+//   queued: trade.* writes for this id are still in the queue (our own, not yet confirmed)
+//   exists: the trade is in the data; stored / base: its updated_at and the form's base
+//   awaitingOwn: our queued write drained since the form was opened (confirmed, unless rejected)
+//   rejectedConflict: the server rejected our write to this trade as a conflict
+// Returns 'keep' | 'adopt' | 'reload' | 'conflict' | 'notFound'. Only a confirmed own write
+// may be adopted silently; anything else that moved the trade underneath edits is a conflict.
+export function editSyncAction({ queued, exists, stored, base, dirty, awaitingOwn, rejectedConflict }) {
+  if (!exists) return queued ? 'keep' : 'notFound';
+  if (queued) return 'keep';
+  if (rejectedConflict) return 'conflict';
+  if (stored === base) return 'keep';
+  if (!dirty) return 'reload';
+  if (awaitingOwn) return 'adopt';
+  return 'conflict';
+}

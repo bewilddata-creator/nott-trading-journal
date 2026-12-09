@@ -1,4 +1,12 @@
 // One notice line under the header, for problems only. Created on first use, reused after.
+import { button } from './dom.js';
+
+// Global notice copy, shared by main.js and the views.
+export const NOTICE_COPY = {
+  conflict: 'This was changed on another device. Reload to see the latest.',
+  has_fees: 'This trade has fee entries. Delete them or move them to another position first.',
+  invalid: (field) => `A change could not be saved (${field || 'unknown field'}).`,
+};
 
 let box = null;
 let current = 0;
@@ -13,15 +21,6 @@ function ensureBox() {
   if (header) header.after(box);
   else document.getElementById('app')?.prepend(box);
   return box;
-}
-
-function button(label, className, onclick) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = className;
-  b.textContent = label;
-  b.onclick = onclick;
-  return b;
 }
 
 // Returns a token; clearNotice(token) clears only if this notice is still the one showing.

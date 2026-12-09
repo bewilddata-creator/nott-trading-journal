@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn,
-  sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, openLabel, isActiveRow
+  sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, openLabel, isActiveRow, editSyncAction
 } from '../../web/js/trades/model.js';
 
 function validForm(over = {}) {
@@ -237,4 +237,31 @@ test('isActiveRow', () => {
   assert.equal(isActiveRow({ active: false }), false);
   assert.equal(isActiveRow({ active: '' }), false);
   assert.equal(isActiveRow(null), false);
+});
+
+test('editSyncAction decisions', () => {
+  const base = { queued: false, exists: true, stored: 'U1', base: 'U1', dirty: true, awaitingOwn: false, rejectedConflict: false };
+  assert.equal(editSyncAction(base), 'keep');
+  assert.equal(editSyncAction({ ...base, exists: false }), 'notFound');
+  assert.equal(editSyncAction({ ...base, exists: false, queued: true }), 'keep'); // our own delete
+  assert.equal(editSyncAction({ ...base, queued: true, stored: 'U2' }), 'keep');
+  assert.equal(editSyncAction({ ...base, stored: 'U2', dirty: false }), 'reload');
+  assert.equal(editSyncAction({ ...base, stored: 'U2' }), 'conflict');
+  assert.equal(editSyncAction({ ...base, stored: 'U2', awaitingOwn: true }), 'adopt');
+  assert.equal(editSyncAction({ ...base, rejectedConflict: true }), 'conflict');
+  assert.equal(editSyncAction({ ...base, stored: 'U2', dirty: false, rejectedConflict: true }), 'conflict');
+});
+
+test('editSyncAction: a rejected own write is never adopted (lost-update sequence)', () => {
+  // 1. Edit queued offline; the form's base is U1.
+  let s = { queued: true, exists: true, stored: 'U1', base: 'U1', dirty: true, awaitingOwn: false, rejectedConflict: false };
+  assert.equal(editSyncAction(s), 'keep');
+  // 2. A refresh lands while still queued: the other device's U2 is now stored.
+  s = { ...s, stored: 'U2', awaitingOwn: true };
+  assert.equal(editSyncAction(s), 'keep');
+  // 3. The flush comes back conflict: dequeued, rejection reported, awaitingOwn cleared.
+  s = { ...s, queued: false, awaitingOwn: false, rejectedConflict: true };
+  assert.equal(editSyncAction(s), 'conflict');
+  // Even if the rejection flag were missed, a rejected write must not look like ours.
+  assert.notEqual(editSyncAction({ ...s, rejectedConflict: false, awaitingOwn: false }), 'adopt');
 });

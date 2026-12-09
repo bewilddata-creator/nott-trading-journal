@@ -1,13 +1,12 @@
 // Trade logging page: the trade form (left) and the side panel (right).
 // The form is built once per route visit; later data only refreshes the panel and the
 // list-backed selects, so nothing the user is typing is ever rebuilt underneath them.
-import { emptyForm, fromTrade, validateTrade, toPayload, sizeSummary } from '../trades/model.js';
-import { showNotice, clearNotice } from '../ui/notice.js';
+import { emptyForm, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction } from '../trades/model.js';
+import { showNotice, clearNotice, NOTICE_COPY } from '../ui/notice.js';
 import { el } from '../ui/dom.js';
 import { renderTradesPanel } from './trades-panel.js';
 import { mountForm, refreshSelects, renderSizes } from './trade-form.js';
 
-const CONFLICT = 'This was changed on another device. Reload to see the latest.';
 const STORE_FAILED = 'This change could not be stored on this device. Try again.';
 const DRAFT_DELAY = 300;
 const SAVED_MS = 3000;
@@ -24,9 +23,24 @@ export function renderTrades(root, opts) {
       if (document.visibilityState === 'hidden') flushDraft();
     });
   }
-  if (v && v.mode === 'form' && v.root === root && v.container.isConnected && v.id === opts.id) update(opts);
+  if (mounted() && v.root === root && v.id === opts.id) update(opts);
   else fresh(root, opts);
 }
+
+// The page is going away (another route, no data, sign-out): save the draft, drop our notice.
+export function leaveTrades() {
+  teardown();
+  v = null;
+}
+
+// sync rejected a queued write. Runs before the data that follows it, so update() sees it.
+export function tradesRejected(item, code) {
+  if (!mounted() || !v.id || item?.payload?.id !== v.id) return;
+  v.awaitingOwn = false; // our write did not land; never adopt what the server now has
+  if (code === 'conflict') v.rejectedConflict = true;
+}
+
+const mounted = () => !!(v && v.mode === 'form' && v.container.isConnected);
 
 // ---- drafts ----
 
@@ -98,7 +112,7 @@ function fresh(root, ctx) {
   const { form, restored } = initialForm(ctx, trade);
   v = {
     mode: 'form', root, id, ctx, key: draftKey(id), form, dirty: restored,
-    awaitingOwn: !!id && hasQueued(ctx.store, id), conflictFor: null, noticeToken: null,
+    awaitingOwn: !!id && hasQueued(ctx.store, id), rejectedConflict: false, conflictFor: null, noticeToken: null,
     container: el('div', { className: 'trades-page' }),
     formHost: el('section', { className: 'tile trade-form' }),
     panel: el('aside', { className: 'trades-panel' }),
@@ -127,6 +141,7 @@ function renderNotFound(root) {
 }
 
 function reloadFromStored() {
+  if (!mounted()) return; // a notice left over from a page that is gone
   dropDraft();
   if (v.noticeToken) clearNotice(v.noticeToken);
   v.noticeToken = null;
@@ -140,27 +155,30 @@ function update(ctx) {
   if (id) {
     const queued = hasQueued(store, id);
     const trade = (data.trades || []).find((t) => t.id === id);
-    if (!trade) {
-      if (!queued) {
-        dropDraft();
-        return renderNotFound(v.root);
-      }
-    } else if (queued) {
-      v.awaitingOwn = true;
-    } else {
-      const stored = trade.updated_at || '';
-      if (stored !== v.form.base_updated_at) {
-        if (!v.dirty) return reloadFromStored(); // nothing typed yet: just show the latest
-        if (v.awaitingOwn) {
-          // Our own queued save reached the server: build on its version.
-          v.form.base_updated_at = stored;
-          scheduleDraft();
-        } else if (v.conflictFor !== stored) {
-          v.conflictFor = stored;
-          v.noticeToken = showNotice(CONFLICT, { actionLabel: 'Reload', onAction: reloadFromStored });
-        }
-      }
-      v.awaitingOwn = false;
+    const stored = (trade && trade.updated_at) || '';
+    const action = editSyncAction({
+      queued, exists: !!trade, stored, base: v.form.base_updated_at,
+      dirty: v.dirty, awaitingOwn: v.awaitingOwn, rejectedConflict: v.rejectedConflict,
+    });
+    const rejected = v.rejectedConflict;
+    v.rejectedConflict = false;
+    // Stays set until our write shows up (adopt) or is refused (tradesRejected): a refresh
+    // of a different item can land in between with the old version.
+    if (queued) v.awaitingOwn = true;
+    else if (action !== 'keep') v.awaitingOwn = false;
+    if (action === 'notFound') {
+      dropDraft();
+      return renderNotFound(v.root);
+    }
+    if (action === 'reload') return reloadFromStored(); // nothing typed yet: show the latest (R4)
+    if (action === 'adopt') {
+      // Our own queued save was confirmed: build on its version.
+      v.form.base_updated_at = stored;
+      scheduleDraft();
+    }
+    if (action === 'conflict' && (rejected || v.conflictFor !== stored)) {
+      v.conflictFor = stored;
+      v.noticeToken = showNotice(NOTICE_COPY.conflict, { actionLabel: 'Reload', onAction: reloadFromStored });
     }
   }
   refreshSelects(v);
