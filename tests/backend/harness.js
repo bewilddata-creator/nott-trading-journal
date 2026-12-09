@@ -1,0 +1,173 @@
+import vm from 'node:vm';
+import crypto from 'node:crypto';
+import { bundleBackend } from '../../scripts/bundle-backend.js';
+
+const CACHE_VALUE_MAX_BYTES = 100 * 1024;
+
+function pad(n, w = 2) {
+  return String(n).padStart(w, '0');
+}
+
+function formatDate(date, tz, pattern) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz,
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+    }).formatToParts(date).map((p) => [p.type, p.value])
+  );
+  const day = `${parts.year}-${parts.month}-${parts.day}`;
+  if (pattern === 'yyyy-MM-dd') return day;
+  if (pattern === 'yyyy-MM-dd HH:mm:ss') return `${day} ${parts.hour}:${parts.minute}:${parts.second}`;
+  throw new Error(`formatDate: unsupported pattern ${pattern}`);
+}
+
+function toBytes(input) {
+  return Array.from(typeof input === 'string' ? Buffer.from(input, 'utf8') : Buffer.from(input));
+}
+
+// Apps Script returns signed bytes (-128..127).
+function signed(buf) {
+  return Array.from(buf, (b) => (b > 127 ? b - 256 : b));
+}
+
+function makeUtilities() {
+  return {
+    computeHmacSha256Signature: (value, key) =>
+      signed(crypto.createHmac('sha256', Buffer.from(toBytes(key))).update(Buffer.from(toBytes(value))).digest()),
+    base64EncodeWebSafe: (input) => Buffer.from(toBytes(input)).toString('base64url'),
+    base64DecodeWebSafe: (str) => signed(Buffer.from(str, 'base64url')),
+    newBlob: (bytes) => ({
+      getDataAsString: () => Buffer.from(bytes.map((b) => (b < 0 ? b + 256 : b))).toString('utf8')
+    }),
+    formatDate,
+    getUuid: () => crypto.randomUUID()
+  };
+}
+
+function makeProps(initial) {
+  const store = { ...initial };
+  return {
+    store,
+    getProperty: (k) => (k in store ? store[k] : null),
+    setProperty: (k, v) => { store[k] = String(v); }
+  };
+}
+
+function makeCache() {
+  const store = new Map();
+  const put = (k, v) => {
+    if (Buffer.byteLength(String(v), 'utf8') > CACHE_VALUE_MAX_BYTES) {
+      throw new Error('Argument too large: value');
+    }
+    store.set(k, String(v));
+  };
+  return {
+    store,
+    get: (k) => (store.has(k) ? store.get(k) : null),
+    getAll: (keys) => Object.fromEntries(keys.filter((k) => store.has(k)).map((k) => [k, store.get(k)])),
+    put: (k, v) => put(k, v),
+    putAll: (obj) => { for (const [k, v] of Object.entries(obj)) put(k, v); },
+    remove: (k) => { store.delete(k); }
+  };
+}
+
+function makeSpreadsheet(sheets, ctxRef) {
+  const ss = { readCount: 0, tabs: {} };
+  // Dates cross into the vm context as context Dates so `instanceof Date` works there.
+  const intoCtx = (v) => (v instanceof Date ? new ctxRef.ctx.Date(v.getTime()) : v);
+  for (const [name, rows] of Object.entries(sheets)) {
+    const data = rows.map((r) => r.slice());
+    ss.tabs[name] = data;
+    ss[name] = {
+      getLastRow: () => data.length,
+      getLastColumn: () => data.reduce((m, r) => Math.max(m, r.length), 0),
+      getRange: (r, c, nr, nc) => ({
+        getValues: () => {
+          ss.readCount++;
+          const out = [];
+          for (let i = 0; i < nr; i++) {
+            const row = [];
+            for (let j = 0; j < nc; j++) {
+              const v = (data[r - 1 + i] || [])[c - 1 + j];
+              row.push(v === undefined ? '' : intoCtx(v));
+            }
+            out.push(row);
+          }
+          return out;
+        },
+        setValues: (vals) => {
+          vals.forEach((vr, i) => {
+            const target = (data[r - 1 + i] = data[r - 1 + i] || []);
+            vr.forEach((v, j) => { target[c - 1 + j] = v; });
+          });
+        }
+      })
+    };
+  }
+  ss.getSheetByName = (name) => ss[name] && name in ss.tabs ? ss[name] : null;
+  ss.getActiveSpreadsheet = () => ss;
+  return ss;
+}
+
+function defaultFetch() {
+  throw new Error('UrlFetchApp.fetch called without a fetch fake');
+}
+
+export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch = defaultFetch } = {}) {
+  const ctxRef = {};
+  const ss = makeSpreadsheet(sheets, ctxRef);
+  const propsFake = makeProps(props);
+  const cache = makeCache();
+  const logs = [];
+
+  class PatchedDate extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(now);
+      else super(...args);
+    }
+    static now() { return now; }
+  }
+
+  const sandbox = {
+    Date: PatchedDate,
+    console: {
+      log: (...a) => logs.push(['log', ...a]),
+      error: (...a) => logs.push(['error', ...a]),
+      warn: (...a) => logs.push(['warn', ...a])
+    },
+    Utilities: makeUtilities(),
+    PropertiesService: { getScriptProperties: () => propsFake },
+    CacheService: { getScriptCache: () => cache },
+    LockService: {
+      getScriptLock: () => ({
+        waitLock: () => {}, tryLock: () => true, releaseLock: () => {}, hasLock: () => true
+      })
+    },
+    UrlFetchApp: { fetch: (...a) => fetch(...a) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss },
+    ContentService: {
+      MimeType: { JSON: 'JSON' },
+      createTextOutput: (text) => ({
+        getContent: () => text,
+        mimeType: null,
+        setMimeType(m) { this.mimeType = m; return this; }
+      })
+    },
+    Session: { getScriptTimeZone: () => 'Asia/Bangkok' }
+  };
+
+  const ctx = vm.createContext(sandbox);
+  ctxRef.ctx = ctx;
+  vm.runInContext(bundleBackend(), ctx, { filename: 'Code.gs' });
+
+  return {
+    ctx,
+    ss,
+    props: propsFake,
+    cache,
+    logs,
+    call: (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).getContent()),
+    get: () => JSON.parse(ctx.doGet().getContent())
+  };
+}
