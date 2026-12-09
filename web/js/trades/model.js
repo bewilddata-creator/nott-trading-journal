@@ -1,4 +1,4 @@
-import { formatNumber, parseNumber } from '../format.js';
+import { formatNumber, formatMin, parseNumber } from '../format.js';
 import { daysBetween, formatDateLong } from '../dates.js';
 
 // Same values as TRADE_RULES in backend/00_Config.gs.
@@ -36,24 +36,15 @@ export function emptyForm(today, keep = {}) {
 }
 
 const str = (v) => (v == null ? '' : String(v));
-// Format with at least d decimals, or the value's own decimals if more (cap 10), so editing never rounds a stored number.
-function fmt(v, d) {
-  if (v === '' || v == null) return '';
-  const n = Number(v);
-  if (!Number.isFinite(n)) return '';
-  const frac = Math.abs(n).toFixed(10).split('.')[1].replace(/0+$/, '');
-  return formatNumber(n, Math.min(10, Math.max(d, frac.length)));
-}
-
 export function fromTrade(trade, sizes = []) {
   const rows = [...(sizes || [])].sort((a, b) => a.seq - b.seq);
   return {
     id: trade.id, isNew: false, base_updated_at: trade.updated_at || '',
     market: str(trade.market), instrument: str(trade.instrument),
     date_opened: str(trade.date_opened), type: str(trade.type), status: trade.status,
-    sizes: rows.map((s) => ({ date: str(s.date), size: fmt(s.size, 0) })),
-    total_vol: fmt(trade.total_vol, 4), entry_price: fmt(trade.entry_price, 2),
-    date_sold: str(trade.date_sold), exit_price: fmt(trade.exit_price, 2), profit_loss: fmt(trade.profit_loss, 2),
+    sizes: rows.map((s) => ({ date: str(s.date), size: formatMin(s.size, 0) })),
+    total_vol: formatMin(trade.total_vol, 4), entry_price: formatMin(trade.entry_price, 2),
+    date_sold: str(trade.date_sold), exit_price: formatMin(trade.exit_price, 2), profit_loss: formatMin(trade.profit_loss, 2),
     strategy: str(trade.strategy), rule_break: str(trade.rule_break),
     feeling_before: str(trade.feeling_before), feeling_during: str(trade.feeling_during), feeling_after: str(trade.feeling_after),
     grade: str(trade.grade), grade_note: str(trade.grade_note)

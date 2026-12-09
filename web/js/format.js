@@ -124,3 +124,12 @@ export function padDecimals(text, decimals = 2) {
   const zero = /^0*$/.test(i + f);
   return (neg && !zero ? '-' : '') + group(i) + (f ? '.' + f : '');
 }
+
+// Format with at least `min` decimals, or the value's own decimals if more (cap 10), so a stored number is never rounded away.
+export function formatMin(v, min = 2) {
+  if (v === '' || v == null) return '';
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '';
+  const frac = Math.abs(n).toFixed(10).split('.')[1].replace(/0+$/, '');
+  return formatNumber(n, Math.min(10, Math.max(min, frac.length)));
+}

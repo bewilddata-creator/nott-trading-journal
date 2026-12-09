@@ -1,0 +1,115 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sheetYears, matchesSearch, sheetRows } from '../../web/js/sheet/model.js';
+
+const T = (o) => ({
+  id: 'x', status: 'closed', date_opened: '2026-12-01', date_sold: '2026-12-05', market: 'Gold', instrument: 'XAU',
+  type: 'LONG', total_size: 20000, total_vol: 0.5, strategy: 'Breakout', rule_break: 'No', entry_price: 100,
+  exit_price: 110, profit_loss: 40, feeling_before: '', feeling_during: '', feeling_after: '', grade: 'green',
+  grade_note: '', created_at: '2026-12-05T01:00:00Z', ...o,
+});
+
+test('open trades first, even from a past year; closed by date_sold then created_at', () => {
+  const data = { trades: [
+    T({ id: 'c1', date_sold: '2026-12-05', created_at: '2026-12-05T01:00:00Z' }),
+    T({ id: 'c2', date_sold: '2026-12-05', created_at: '2026-12-05T02:00:00Z' }),
+    T({ id: 'c3', date_sold: '2026-12-07' }),
+    T({ id: 'o1', status: 'open', date_opened: '2025-01-01', date_sold: '', exit_price: '', profit_loss: '' }),
+    T({ id: 'o2', status: 'open', date_opened: '2025-06-01', date_sold: '', exit_price: '', profit_loss: '' }),
+  ] };
+  const rows = sheetRows(data, { year: 2026 });
+  assert.deepEqual(rows.map((r) => r.id), ['o2', 'o1', 'c3', 'c2', 'c1']);
+  assert.equal(rows[0].dateSold, 'Open');
+  assert.equal(rows[0].pl, '');
+  assert.equal(rows[0].status, 'open');
+  assert.equal(rows[2].dateSold, '7 Dec 2026');
+});
+
+test('queued rows without created_at sort first within a date', () => {
+  const data = { trades: [T({ id: 'a' }), T({ id: 'q', created_at: undefined })] };
+  assert.deepEqual(sheetRows(data, { year: '2026' }).map((r) => r.id), ['q', 'a']);
+});
+
+test('year and month filters', () => {
+  const data = { trades: [
+    T({ id: 'dec', date_sold: '2026-12-05' }), T({ id: 'nov', date_sold: '2026-11-05' }), T({ id: 'old', date_sold: '2025-12-05' }),
+  ] };
+  assert.deepEqual(sheetRows(data, { year: 2026 }).map((r) => r.id), ['dec', 'nov']);
+  assert.deepEqual(sheetRows(data, { year: 2026, month: 12 }).map((r) => r.id), ['dec']);
+  assert.deepEqual(sheetRows(data, { year: 2026, month: '11' }).map((r) => r.id), ['nov']);
+  assert.deepEqual(sheetRows(data, { year: 2026, month: '' }).length, 2);
+});
+
+test('grade none, and other filters apply to open rows too', () => {
+  const data = { trades: [
+    T({ id: 'g', grade: 'green' }), T({ id: 'n', grade: '' }),
+    T({ id: 'o', status: 'open', date_sold: '', grade: '', market: 'FX' }),
+  ] };
+  assert.deepEqual(sheetRows(data, { year: 2026, grade: 'none' }).map((r) => r.id), ['o', 'n']);
+  assert.deepEqual(sheetRows(data, { year: 2026, market: 'FX' }).map((r) => r.id), ['o']);
+  assert.deepEqual(sheetRows(data, { year: 2026, grade: 'green' }).map((r) => r.id), ['g']);
+  assert.deepEqual(sheetRows(data, { year: 2026, type: 'SHORT' }), []);
+  assert.deepEqual(sheetRows(data, { year: 2026, instrument: 'XAU' }).map((r) => r.id), ['o', 'g', 'n']);
+});
+
+test('search: Thai substring, mixed case, trimmed, empty matches all', () => {
+  assert.ok(matchesSearch(T({ feeling_after: 'รู้สึกดีมาก' }), ' ดีมาก '));
+  assert.ok(matchesSearch(T({ strategy: 'Breakout' }), 'bReAk'));
+  assert.ok(!matchesSearch(T({}), 'zzz'));
+  assert.ok(matchesSearch(T({}), '   '));
+  assert.ok(matchesSearch(T({ grade_note: 'Too EARLY' }), 'early'));
+  const data = { trades: [T({ id: 'a', strategy: 'Pullback' }), T({ id: 'b' })] };
+  assert.deepEqual(sheetRows(data, { year: 2026, search: 'PULL' }).map((r) => r.id), ['a']);
+});
+
+test('sizes text and formats', () => {
+  const data = {
+    trades: [T({ id: 't', total_size: 20000, entry_price: 0.0000123, exit_price: 2000, total_vol: 0.00001 })],
+    sizes: [{ trade_id: 't', seq: 2, date: '', size: 8000 }, { trade_id: 't', seq: 1, date: '', size: 12000 }, { trade_id: 'z', seq: 1, size: 5 }],
+  };
+  const [r] = sheetRows(data, { year: 2026 });
+  assert.equal(r.sizes, '12,000 + 8,000');
+  assert.equal(r.totalSize, '20,000');
+  assert.equal(r.entry, '0.0000123');
+  assert.equal(r.exit, '2,000.00');
+  assert.equal(r.totalVol, '0.00001');
+  assert.equal(r.pl, '+40.00');
+  assert.equal(r.plSign, 'pos');
+  assert.equal(r.name, 'XAU');
+  assert.equal(r.trade, data.trades[0]);
+});
+
+test('fees: carry and net, none gives blanks, open shows carry only', () => {
+  const data = {
+    trades: [T({ id: 't' }), T({ id: 'n', date_sold: '2026-12-06' }), T({ id: 'o', status: 'open', date_sold: '', profit_loss: '' })],
+    fees: [
+      { id: 'f1', trade_id: 't', amount: -3.2 }, { id: 'f2', trade_id: 't', amount: -2.8 },
+      { id: 'f3', trade_id: '', amount: -9 }, { id: 'f4', trade_id: 'o', amount: -1.5 },
+    ],
+  };
+  const rows = Object.fromEntries(sheetRows(data, { year: 2026 }).map((r) => [r.id, r]));
+  assert.equal(rows.t.carryFees, '−6.00');
+  assert.equal(rows.t.net, '+34.00');
+  assert.equal(rows.t.carrySign, 'neg');
+  assert.equal(rows.t.netSign, 'pos');
+  assert.equal(rows.n.carryFees, '');
+  assert.equal(rows.n.net, '');
+  assert.equal(rows.o.carryFees, '−1.50');
+  assert.equal(rows.o.net, '');
+  assert.equal(rows.o.netSign, '');
+});
+
+test('negative pl sign, missing arrays tolerated', () => {
+  const [r] = sheetRows({ trades: [T({ profit_loss: -684.07 })] }, { year: 2026 });
+  assert.equal(r.pl, '−684.07');
+  assert.equal(r.plSign, 'neg');
+  assert.equal(r.sizes, '');
+  assert.deepEqual(sheetRows({}, { year: 2026 }), []);
+});
+
+test('sheetYears', () => {
+  assert.deepEqual(sheetYears({}, 2026), [2026]);
+  const data = { trades: [T({ date_sold: '2024-03-01' }), T({ date_sold: '2025-03-01' }), T({ date_sold: '2025-04-01' }), T({ status: 'open', date_sold: '' })] };
+  assert.deepEqual(sheetYears(data, 2026), [2026, 2025, 2024]);
+  assert.deepEqual(sheetYears(data, 2024), [2025, 2024]);
+});
