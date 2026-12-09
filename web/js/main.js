@@ -30,7 +30,7 @@ let main = null;
 // The first load failed and there is no cached copy to show.
 let loadFailed = false;
 // Sheet filters, kept in memory so they survive page switches.
-const sheetState = { year: Number(tradingDate().slice(0, 4)), search: '', market: '', instrument: '', grade: '', type: '', month: '' };
+const sheetState = { period: 'year', from: '', to: '', year: Number(tradingDate().slice(0, 4)), search: '', market: '', instrument: '', grade: '', type: '', month: '' };
 function setSheetState(patch) {
   Object.assign(sheetState, patch);
   renderRoute();

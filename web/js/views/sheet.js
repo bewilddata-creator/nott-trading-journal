@@ -2,26 +2,29 @@
 // The filter bar is built once per visit. Later data and filter changes only rebuild the
 // count line and the table body (and refresh select options in place), so typing in the
 // search box never loses focus or caret.
-import { sheetRows, sheetYears } from '../sheet/model.js';
+import { sheetRows, sheetYears, periodInvalid } from '../sheet/model.js';
 import { listOptions } from '../trades/model.js';
 import { formatNumber } from '../format.js';
 import { el } from '../ui/dom.js';
 
 const COLUMNS = [
-  'Name', 'Date sold', 'Type', 'Sizes', 'Total size', 'Total vol', 'Strategy', 'Rule break?', 'Entry (avg)', 'Exit',
-  'Profit / loss', 'Carry fees', 'Net', 'Before going in', 'During the position', 'After closing', 'Grade', 'Edit',
+  'Name', 'Date sold', 'Type', 'Total size', 'Qty', 'Total vol', 'Days held', 'Profit / loss', 'Carry fees', 'Net',
+  'Strategy', 'Rule break?', 'Entry (avg)', 'Exit', 'Before going in', 'During the position', 'After closing', 'Grade', 'Edit',
 ];
-const NUMERIC = new Set([3, 4, 5, 8, 9, 10, 11, 12]);
+const NUMERIC = new Set([3, 4, 5, 6, 7, 8, 9, 12, 13]);
+const PERIODS = [['year', 'Year'], ['month', 'Month'], ['range', 'Date range'], ['all', 'All time']];
 const GRADE_WORD = { green: 'Good', yellow: 'Medium', red: 'Bad' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const GRADES = [['', 'All'], ['green', 'Green'], ['yellow', 'Yellow'], ['red', 'Red'], ['none', 'No grade']];
 const TYPES = [['', 'All'], ['LONG', 'LONG'], ['SHORT', 'SHORT']];
 
 let v = null; // the mounted view
+const openIds = new Set(); // trade ids whose sizes are unfolded; kept across refreshes
 
-export function renderSheet(root, { data, state, setState }) {
+export function renderSheet(root, { data, today, state, setState }) {
   if (!v || v.root !== root || !v.bar.isConnected) build(root);
   v.data = data;
+  v.today = today;
   v.state = state;
   v.setState = setState;
   refresh();
@@ -59,6 +62,10 @@ function build(root) {
     return s;
   };
   const sel = {
+    period: mk((x) => {
+      if (x === 'month' && v.state.month === '') v.setState({ period: x, month: Number(String(v.today).slice(5, 7)) });
+      else v.setState({ period: x });
+    }),
     year: mk((x) => v.setState({ year: Number(x) })),
     market: mk((x) => {
       const keep = nameValues(v.data, x).includes(v.state.instrument);
@@ -69,15 +76,23 @@ function build(root) {
     type: mk((x) => v.setState({ type: x })),
     month: mk((x) => v.setState({ month: x === '' ? '' : Number(x) })),
   };
+  const fromIn = el('input', { type: 'date' });
+  const toIn = el('input', { type: 'date' });
+  fromIn.onchange = () => v.setState({ from: fromIn.value });
+  toIn.onchange = () => v.setState({ to: toIn.value });
   const search = el('input', { type: 'search', placeholder: 'Search trades', autocomplete: 'off' });
   search.setAttribute('aria-label', 'Search trades');
   search.oninput = () => v.setState({ search: search.value });
 
   const bar = el('div', { className: 'sheet-filters' });
   bar.append(
-    labelled('Year', sel.year), labelled('Search', search), labelled('Market', sel.market), labelled('Name', sel.instrument),
-    labelled('Grade', sel.grade), labelled('Type', sel.type), labelled('Month', sel.month),
+    labelled('Period', sel.period), labelled('Year', sel.year), labelled('Month', sel.month),
+    labelled('From', fromIn), labelled('To', toIn), labelled('Search', search), labelled('Market', sel.market),
+    labelled('Name', sel.instrument), labelled('Grade', sel.grade), labelled('Type', sel.type),
   );
+  const fields = { year: sel.year.parentNode, month: sel.month.parentNode, from: fromIn.parentNode, to: toIn.parentNode };
+  fields.year.className = fields.month.className = fields.from.className = fields.to.className = 'field';
+  search.parentNode.classList.add('search-field');
 
   const count = el('p', { className: 'sheet-count hint' });
   const tbody = el('tbody');
@@ -93,22 +108,31 @@ function build(root) {
   const tile = el('section', { className: 'tile sheet' });
   tile.append(el('h2', {}, 'Sheet'), bar, count, box);
   root.replaceChildren(tile);
-  v = { root, bar, sel, search, count, tbody, data: null, state: null, setState: null };
+  v = { root, bar, sel, fields, fromIn, toIn, search, count, tbody, data: null, today: '', state: null, setState: null };
 }
 
 function refresh() {
   const { data, state, sel } = v;
+  const period = state.period || 'year';
+  fillOptions(sel.period, PERIODS, period);
+  v.fields.year.hidden = !(period === 'year' || period === 'month');
+  v.fields.month.hidden = period !== 'month';
+  v.fields.from.hidden = v.fields.to.hidden = period !== 'range';
+  if (v.fromIn.value !== (state.from || '')) v.fromIn.value = state.from || '';
+  if (v.toIn.value !== (state.to || '')) v.toIn.value = state.to || '';
   const years = sheetYears(data, state.year);
   fillOptions(sel.year, years.map((y) => [String(y), String(y)]), String(state.year));
   fillOptions(sel.market, [['', 'All'], ...marketValues(data).map((m) => [m, m])], state.market);
   fillOptions(sel.instrument, [['', 'All'], ...nameValues(data, state.market).map((n) => [n, n])], state.instrument);
   fillOptions(sel.grade, GRADES, state.grade);
   fillOptions(sel.type, TYPES, state.type);
-  fillOptions(sel.month, [['', 'All'], ...MONTHS.map((m, i) => [String(i + 1), m])], state.month === '' ? '' : String(state.month));
+  fillOptions(sel.month, [...MONTHS.map((m, i) => [String(i + 1), m])], state.month === '' ? '' : String(state.month));
   if (v.search.value !== state.search) v.search.value = state.search;
 
-  const rows = sheetRows(data, state);
-  v.count.textContent = `${formatNumber(rows.length, 0)} ${rows.length === 1 ? 'trade' : 'trades'}`;
+  const rows = sheetRows(data, state, v.today);
+  v.count.textContent = periodInvalid(state)
+    ? 'From is after To'
+    : `${formatNumber(rows.length, 0)} ${rows.length === 1 ? 'trade' : 'trades'}`;
   if (rows.length === 0) {
     const td = el('td', { colSpan: COLUMNS.length, className: 'sheet-empty' }, 'No trades match');
     const tr = el('tr');
@@ -116,7 +140,7 @@ function refresh() {
     v.tbody.replaceChildren(tr);
     return;
   }
-  v.tbody.replaceChildren(...rows.map(rowEl));
+  v.tbody.replaceChildren(...rows.flatMap((r) => (openIds.has(r.id) && r.qty >= 2 ? [rowEl(r), ...sizeLineEls(r)] : [rowEl(r)])));
 }
 
 function textCell(text, className = '') {
@@ -150,15 +174,43 @@ function gradeCell(r) {
   return td;
 }
 
+function nameCell(r) {
+  const td = el('td', { className: 'name' });
+  if (r.qty >= 2) {
+    const open = openIds.has(r.id);
+    const b = el('button', { type: 'button', className: 'fold' }, open ? '\u25be' : '\u25b8');
+    b.setAttribute('aria-expanded', String(open));
+    b.setAttribute('aria-label', open ? 'Hide sizes' : 'Show sizes');
+    b.onclick = () => {
+      if (openIds.has(r.id)) openIds.delete(r.id);
+      else openIds.add(r.id);
+      refresh();
+    };
+    td.append(b);
+  }
+  td.append(document.createTextNode(r.name == null ? '' : String(r.name)));
+  return td;
+}
+
+function sizeLineEls(r) {
+  return (r.sizeLines || []).map((l) => {
+    const tr = el('tr', { className: 'size-line' });
+    COLUMNS.forEach((_, i) => {
+      tr.append(i === 1 ? textCell(l.date, 'nowrap') : i === 3 ? textCell(l.size, 'num') : textCell(''));
+    });
+    return tr;
+  });
+}
+
 function rowEl(r) {
   const tr = el('tr', { className: r.status === 'open' ? 'is-open' : '' });
   const edit = el('td', {});
   edit.append(el('a', { className: 'button-link', href: `#/trades/${encodeURIComponent(r.id)}` }, 'Edit'));
   tr.append(
-    textCell(r.name, 'name'), textCell(r.dateSold, 'nowrap'), textCell(r.type), textCell(r.sizes, 'num nowrap'),
-    textCell(r.totalSize, 'num'), textCell(r.totalVol, 'num'), textCell(r.strategy), textCell(r.ruleBreak),
-    textCell(r.entry, 'num'), textCell(r.exit, 'num'),
+    nameCell(r), textCell(r.dateSold, 'nowrap'), textCell(r.type), textCell(r.totalSize, 'num'), textCell(r.qty, 'num'),
+    textCell(r.totalVol, 'num'), textCell(r.daysHeld, 'num'),
     pnlCell(r.pl, r.plSign), pnlCell(r.carryFees, r.carrySign), pnlCell(r.net, r.netSign),
+    textCell(r.strategy), textCell(r.ruleBreak), textCell(r.entry, 'num'), textCell(r.exit, 'num'),
     clipCell(r.before), clipCell(r.during), clipCell(r.after), gradeCell(r), edit,
   );
   return tr;
