@@ -21,3 +21,22 @@ test('formatDateLong formats yyyy-MM-dd as d MMM yyyy', () => {
   assert.equal(formatDateLong('2026-12-05'), '5 Dec 2026');
   assert.equal(formatDateLong('2027-01-31'), '31 Jan 2027');
 });
+
+test('addDays crosses month and year boundaries', async () => {
+  const { addDays } = await import('../../web/js/dates.js');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2027-03-01', -1), '2027-02-28');
+});
+
+test('daysBetween counts whole days, possibly negative', async () => {
+  const { daysBetween } = await import('../../web/js/dates.js');
+  assert.equal(daysBetween('2026-12-01', '2026-12-09'), 8);
+  assert.equal(daysBetween('2026-12-09', '2026-12-01'), -8);
+  assert.equal(daysBetween('2026-12-31', '2027-01-01'), 1);
+});
+
+test('formatDateLong tolerates bad input', () => {
+  assert.equal(formatDateLong(45000), '45000');
+  assert.equal(formatDateLong(null), '');
+  assert.equal(formatDateLong('garbage'), 'garbage');
+});

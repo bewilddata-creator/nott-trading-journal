@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatNumber, formatSigned, parseNumber, reformatTyping } from '../../web/js/format.js';
+
+test('formatNumber groups and fixes decimals', () => {
+  assert.equal(formatNumber(55524, 2), '55,524.00');
+  assert.equal(formatNumber(0.25, 4), '0.2500');
+  assert.equal(formatNumber(20000, 0), '20,000');
+  assert.equal(formatNumber('', 2), '');
+  assert.equal(formatNumber(null, 2), '');
+  assert.equal(formatNumber(-684.07, 2), '−684.07');
+  assert.equal(formatNumber(-1234.5, 2), '−1,234.50');
+});
+
+test('formatSigned', () => {
+  assert.equal(formatSigned(25.555), '+25.56');
+  assert.equal(formatSigned(-684.07), '−684.07');
+  assert.equal(formatSigned(0), '0.00');
+  assert.equal(formatSigned(-0.001), '0.00');
+  assert.equal(formatSigned(1234.5), '+1,234.50');
+  assert.equal(formatSigned(''), '');
+  assert.equal(formatSigned(null), '');
+});
+
+test('parseNumber accepts valid input', () => {
+  assert.equal(parseNumber('14,000'), 14000);
+  assert.equal(parseNumber('1,234,567.5'), 1234567.5);
+  assert.equal(parseNumber('-3.20'), -3.2);
+  assert.equal(parseNumber('−684.07'), -684.07);
+  assert.equal(parseNumber('14000'), 14000);
+  assert.equal(parseNumber(''), null);
+  assert.equal(parseNumber('   '), null);
+});
+
+test('parseNumber rejects invalid input', () => {
+  for (const bad of ['14 000', '$1,000', '1,2,3', '1.2.3', 'abc', '-', '1,00', '12,3456']) {
+    assert.ok(Number.isNaN(parseNumber(bad)), bad);
+  }
+});
+
+test('reformatTyping regroups and tracks the caret', () => {
+  const o = { decimals: 2 };
+  assert.deepEqual(reformatTyping('14000', 5, o), { text: '14,000', caret: 6 });
+  assert.equal(reformatTyping('1234.567', 8, o).text, '1,234.56');
+  assert.equal(reformatTyping('-5', 2, { decimals: 2, allowNegative: false }).text, '5');
+  assert.equal(reformatTyping('14000.', 6, o).text, '14,000.');
+});
+
+test('reformatTyping re-inserts a deleted comma, caret after the same digit', () => {
+  // '14,000' with the comma deleted, caret between 4 and 0
+  assert.deepEqual(reformatTyping('14000', 2, { decimals: 2 }), { text: '14,000', caret: 2 });
+  // '1,234,567' with a digit typed after '1'
+  assert.deepEqual(reformatTyping('19,234,567', 2, { decimals: 0 }), { text: '19,234,567', caret: 2 });
+});
+
+test('reformatTyping handles signs and stray characters', () => {
+  const neg = { decimals: 2, allowNegative: true };
+  assert.equal(reformatTyping('-1234', 5, neg).text, '-1,234');
+  assert.equal(reformatTyping('−684.07', 7, neg).text, '-684.07'); // R2: U+2212 -> ASCII
+  assert.equal(reformatTyping('−684.07', 7, { decimals: 2, allowNegative: false }).text, '684.07');
+  assert.equal(reformatTyping('-', 1, neg).text, '-');
+  assert.equal(reformatTyping('1-2', 3, neg).text, '12');
+  assert.equal(reformatTyping('1.2.3', 5, { decimals: 4 }).text, '1.23');
+  assert.equal(reformatTyping('$1a', 3, { decimals: 2 }).text, '1');
+  assert.equal(reformatTyping('', 0, { decimals: 2 }).text, '');
+  assert.equal(reformatTyping('12345', 5, { decimals: 0 }).text, '12,345');
+  assert.equal(reformatTyping('1.5', 3, { decimals: 0 }).text, '1');
+});

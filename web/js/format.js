@@ -1,0 +1,79 @@
+const MINUS = '−';
+
+// Round half away from zero at d decimals, avoiding binary-float artefacts (25.555 -> 25.56).
+function roundAbs(abs, d) {
+  if (String(abs).includes('e')) return Number(abs.toFixed(d));
+  return Number(Math.round(abs + 'e' + d) + 'e-' + d);
+}
+
+function group(intDigits) {
+  return intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+export function formatNumber(n, decimals = 2) {
+  if (n === '' || n === null || n === undefined) return '';
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '';
+  const r = roundAbs(Math.abs(v), decimals);
+  const fixed = r.toFixed(decimals);
+  const [i, f] = fixed.split('.');
+  const body = group(i) + (f ? '.' + f : '');
+  return v < 0 && r !== 0 ? MINUS + body : body;
+}
+
+export function formatSigned(n) {
+  if (n === '' || n === null || n === undefined) return '';
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '';
+  const r = roundAbs(Math.abs(v), 2);
+  if (r === 0) return '0.00';
+  return (v < 0 ? MINUS : '+') + formatNumber(r, 2);
+}
+
+const NUMBER_RE = /^[-−]?(?:\d+|\d{1,3}(?:,\d{3})+)?(?:\.\d*)?$/;
+
+// '' -> null; invalid -> NaN; otherwise the number.
+export function parseNumber(text) {
+  if (typeof text === 'number') return text;
+  const t = String(text ?? '').trim();
+  if (t === '') return null;
+  if (!NUMBER_RE.test(t) || !/\d/.test(t)) return NaN;
+  return Number(t.replace(/,/g, '').replace(MINUS, '-'));
+}
+
+// Live reformat while typing. Caret stays after the same count of kept characters.
+export function reformatTyping(raw, caret, { decimals = 2, allowNegative = false } = {}) {
+  const kept = []; // { ch, idx } for every character that survives
+  let seenDot = false;
+  let decCount = 0;
+  for (let idx = 0; idx < raw.length; idx++) {
+    const c = raw[idx];
+    if (idx === 0 && (c === '-' || c === MINUS)) {
+      if (allowNegative) kept.push({ ch: '-', idx });
+    } else if (c >= '0' && c <= '9') {
+      if (seenDot) {
+        if (decCount >= decimals) continue;
+        decCount++;
+      }
+      kept.push({ ch: c, idx });
+    } else if (c === '.' && !seenDot) {
+      seenDot = true; // with 0 decimals the dot (and anything after it) is dropped
+      if (decimals > 0) kept.push({ ch: '.', idx });
+    }
+  }
+  const neg = kept.length > 0 && kept[0].ch === '-';
+  const rest = neg ? kept.slice(1) : kept;
+  const dotAt = rest.findIndex((k) => k.ch === '.');
+  const intPart = (dotAt === -1 ? rest : rest.slice(0, dotAt)).map((k) => k.ch).join('');
+  const fracPart = dotAt === -1 ? null : rest.slice(dotAt + 1).map((k) => k.ch).join('');
+  const text = (neg ? '-' : '') + group(intPart) + (fracPart === null ? '' : '.' + fracPart);
+
+  const n = kept.filter((k) => k.idx < caret).length;
+  let pos = 0;
+  let seen = 0;
+  while (seen < n && pos < text.length) {
+    if (text[pos] !== ',') seen++;
+    pos++;
+  }
+  return { text, caret: pos };
+}
