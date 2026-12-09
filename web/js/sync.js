@@ -4,7 +4,16 @@ import { mergeConfirmed } from './store.js';
 
 const REJECTED = new Set(['invalid', 'conflict', 'has_fees']);
 const REFRESH_ERRORS = new Set(['network', 'server']);
+const RETRY_CODES = new Set(['network', 'server']);
+const RETRY_DELAYS = [2000, 5000, 10000, 30000, 60000];
 const noop = () => {};
+
+// Under Node a pending retry must not keep the process alive; browsers return a number.
+function defaultSetTimer(fn, ms) {
+  const id = setTimeout(fn, ms);
+  if (typeof id === 'object' && id.unref) id.unref();
+  return id;
+}
 
 // A throwing UI callback must never stall the queue, strand the state at
 // 'saving' or reject a flush, so its error is swallowed here.
@@ -22,6 +31,7 @@ export function createSync({
   api, store, source,
   onData = noop, onStatus = noop, onRejected = noop, onRefreshError = noop,
   isActive = () => true,
+  setTimer = defaultSetTimer, clearTimer = clearTimeout,
 }) {
   onData = safe(onData);
   onStatus = safe(onStatus);
@@ -33,6 +43,24 @@ export function createSync({
   let refreshing = null;
   let lastEmitted = null;
   let confirmedWrites = 0;
+  let retryTimer = null;
+  let attempt = 0;
+
+  function cancelRetry() {
+    if (retryTimer !== null) clearTimer(retryTimer);
+    retryTimer = null;
+  }
+
+  // At most one timer is pending; its firing is an ordinary flush().
+  function scheduleRetry() {
+    cancelRetry();
+    const delay = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)];
+    attempt++;
+    retryTimer = setTimer(() => {
+      retryTimer = null;
+      flush();
+    }, delay);
+  }
 
   // The cache belongs to one backend; a cache stamped by another is no cache.
   function readCache() {
@@ -121,6 +149,7 @@ export function createSync({
         try {
           const result = await api.call(item.action, item.payload);
           store.dequeue(item.id);
+          attempt = 0;
           // Counted first: even if storage throws below, an older refresh must be dropped.
           confirmedWrites++;
           // Later writes to the same row must build on the version just written.
@@ -145,6 +174,7 @@ export function createSync({
           }
           // network, server, unauthorized and anything unexpected: keep the item.
           setState('pending');
+          if (RETRY_CODES.has(err?.code) && isActive()) scheduleRetry();
           return;
         }
       }
@@ -154,6 +184,7 @@ export function createSync({
   }
 
   function flush() {
+    cancelRetry();
     if (running) return flushing;
     running = true;
     flushing = run();

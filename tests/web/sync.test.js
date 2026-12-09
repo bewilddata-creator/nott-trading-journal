@@ -514,3 +514,89 @@ test('a refresh begun before a write is still dropped when storage throws after 
   await r;
   assert.notEqual(store.loadCache().version, 9);
 });
+
+// ---- automatic retry with backoff ----
+
+function fakeTimers() {
+  const timers = [];
+  return {
+    timers,
+    setTimer: (fn, ms) => { timers.push({ fn, ms, cleared: false, fired: false }); return timers.length - 1; },
+    clearTimer: (id) => { if (timers[id]) timers[id].cleared = true; },
+    pending: () => timers.filter((t) => !t.cleared && !t.fired),
+    async fire() {
+      const t = this.pending()[0];
+      t.fired = true;
+      await t.fn();
+      await new Promise((r) => setImmediate(r));
+    },
+  };
+}
+
+const fail = (code) => () => { throw new ApiError(code, code); };
+
+test('network failure schedules a retry that sends the item once', async () => {
+  const ft = fakeTimers();
+  const { sync, store, calls } = setup(
+    { 'trade.save': (p, n) => { if (n === 1) throw new ApiError('network', 'x'); return {}; } },
+    { setTimer: ft.setTimer, clearTimer: ft.clearTimer },
+  );
+  await sync.save('trade.save', trade('t1'));
+  assert.deepEqual(ft.pending().map((t) => t.ms), [2000]);
+  await ft.fire();
+  assert.equal(saves(calls).length, 2);
+  assert.equal(store.queue().length, 0);
+});
+
+test('retry delays grow and cap at 60 s', async () => {
+  const ft = fakeTimers();
+  const { sync } = setup({ 'trade.save': fail('server') }, { setTimer: ft.setTimer, clearTimer: ft.clearTimer });
+  await sync.save('trade.save', trade('t1'));
+  for (let i = 0; i < 5; i++) await ft.fire();
+  assert.deepEqual(ft.timers.map((t) => t.ms), [2000, 5000, 10000, 30000, 60000, 60000]);
+});
+
+test('unauthorized schedules no retry', async () => {
+  const ft = fakeTimers();
+  const { sync } = setup({ 'trade.save': fail('unauthorized') }, { setTimer: ft.setTimer, clearTimer: ft.clearTimer });
+  await sync.save('trade.save', trade('t1'));
+  assert.equal(ft.pending().length, 0);
+});
+
+test('manual flush cancels the pending timer', async () => {
+  const ft = fakeTimers();
+  const { sync, calls, store } = setup(
+    { 'trade.save': (p, n) => { if (n === 1) throw new ApiError('network', 'x'); return {}; } },
+    { setTimer: ft.setTimer, clearTimer: ft.clearTimer },
+  );
+  await sync.save('trade.save', trade('t1'));
+  assert.equal(ft.pending().length, 1);
+  await sync.flush();
+  assert.equal(ft.pending().length, 0);
+  assert.equal(ft.timers[0].cleared, true);
+  assert.equal(saves(calls).length, 2);
+  assert.equal(store.queue().length, 0);
+});
+
+test('no retry is scheduled once the session is inactive', async () => {
+  const ft = fakeTimers();
+  let active = true;
+  const { sync } = setup(
+    { 'trade.save': () => { active = false; throw new ApiError('network', 'x'); } },
+    { setTimer: ft.setTimer, clearTimer: ft.clearTimer, isActive: () => active },
+  );
+  await sync.save('trade.save', trade('t1'));
+  assert.equal(ft.pending().length, 0);
+});
+
+test('a success resets the backoff', async () => {
+  const ft = fakeTimers();
+  const { sync } = setup(
+    { 'trade.save': (p, n) => { if (n === 1 || n === 3) throw new ApiError('network', 'x'); return {}; } },
+    { setTimer: ft.setTimer, clearTimer: ft.clearTimer },
+  );
+  await sync.save('trade.save', trade('t1'));
+  await ft.fire();
+  await sync.save('trade.save', trade('t2'));
+  assert.deepEqual(ft.pending().map((t) => t.ms), [2000]);
+});
