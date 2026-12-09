@@ -116,6 +116,27 @@ test('large data is chunked into the cache and served from it', () => {
   assert.equal(JSON.stringify(second), JSON.stringify(first));
 });
 
+test('an emoji across a chunk boundary survives the cache', () => {
+  const sheetsWith = (pad) => {
+    const sheets = fixture();
+    sheets.Config.push(['note', 'x'.repeat(pad) + '\u{1F600}']);
+    return sheets;
+  };
+  const probe = JSON.stringify(setup(sheetsWith(0)).boot().data);
+  const pad = 29999 - probe.indexOf('\u{1F600}');
+  const { boot, ss, cache, ctx } = setup(sheetsWith(pad));
+  const first = boot();
+  assert.equal(first.ok, true);
+  const json = JSON.stringify(first.data);
+  assert.equal(json.charCodeAt(29999) >= 0xd800 && json.charCodeAt(29999) <= 0xdbff, true);
+  assert.ok(Number(cache.get('boot_1_n')) > 1);
+  const n = ss.readCount;
+  const second = boot();
+  assert.equal(ss.readCount, n);
+  assert.equal(JSON.stringify(second), JSON.stringify(first));
+  assert.equal(ctx.cacheGetJson_(1), json);
+});
+
 test('a missing chunk falls back to the Sheet', () => {
   const trades = Array.from({ length: 1500 }, (_, i) => trade('t' + i, { feeling_before: 'ใจเย็น'.repeat(20) }));
   const { boot, ss, cache } = setup(fixture(trades));

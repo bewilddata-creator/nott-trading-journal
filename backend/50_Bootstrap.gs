@@ -1,9 +1,15 @@
 function cachePutJson_(version, jsonString) {
   var entries = {};
   var count = 0;
-  for (var i = 0; i < jsonString.length; i += CACHE_CHUNK_CHARS) {
-    entries['boot_' + version + '_' + count] = jsonString.substring(i, i + CACHE_CHUNK_CHARS);
+  var i = 0;
+  while (i < jsonString.length) {
+    var end = Math.min(i + CACHE_CHUNK_CHARS, jsonString.length);
+    // Never end a chunk on a high surrogate: that would split an astral character.
+    var last = jsonString.charCodeAt(end - 1);
+    if (end < jsonString.length && last >= 0xD800 && last <= 0xDBFF) end--;
+    entries['boot_' + version + '_' + count] = jsonString.substring(i, end);
     count++;
+    i = end;
   }
   entries['boot_' + version + '_n'] = String(count);
   CacheService.getScriptCache().putAll(entries, CACHE_TTL_SECONDS);

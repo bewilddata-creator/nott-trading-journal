@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import { bundleBackend } from '../../scripts/bundle-backend.js';
 
 const CACHE_VALUE_MAX_BYTES = 100 * 1024;
+// Real CacheService stores UTF-8; a lone surrogate would not survive it.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 function pad(n, w = 2) {
   return String(n).padStart(w, '0');
@@ -64,6 +66,7 @@ function makeCache() {
     if (Buffer.byteLength(String(v), 'utf8') > CACHE_VALUE_MAX_BYTES) {
       throw new Error('Argument too large: value');
     }
+    if (LONE_SURROGATE.test(String(v))) throw new Error('Invalid value: lone surrogate');
     store.set(k, String(v));
   };
   return {
