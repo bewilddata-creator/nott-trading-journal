@@ -6,6 +6,7 @@ const noop = () => {};
 export function createSync({ api, store, onData = noop, onStatus = noop, onRejected = noop }) {
   let state = 'saved';
   let flushing = null;
+  let running = false;
   let refreshing = null;
   let lastEmitted = null;
 
@@ -45,40 +46,47 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
     return refreshing;
   }
 
+  // running is cleared by the finally in the same tick the loop decides to
+  // stop, so a flush() after that point always starts a new run.
   async function run() {
-    for (;;) {
-      const [item] = store.queue();
-      if (!item) {
-        setState('saved');
-        // A refresh already in flight may have started before the last write
-        // reached the server, so wait for it and then ask again.
-        if (refreshing) await refreshing;
-        await refresh();
-        // A save may have landed during the refresh; send it before finishing.
-        if (store.queue().length) continue;
-        return;
-      }
-      setState('saving');
-      try {
-        await api.call(item.action, item.payload);
-        store.dequeue(item.id);
-      } catch (err) {
-        if (REJECTED.has(err?.code)) {
-          store.dequeue(item.id);
-          onRejected(item, err.code);
-          showData(store.loadCache());
-          continue;
+    try {
+      for (;;) {
+        const [item] = store.queue();
+        if (!item) {
+          setState('saved');
+          // A refresh already in flight may have started before the last write
+          // reached the server, so wait for it and then ask again.
+          if (refreshing) await refreshing;
+          await refresh();
+          // A save may have landed during the refresh; send it before finishing.
+          if (store.queue().length) continue;
+          return;
         }
-        // network, server, unauthorized and anything unexpected: keep the item.
-        setState('pending');
-        return;
+        setState('saving');
+        try {
+          await api.call(item.action, item.payload);
+          store.dequeue(item.id);
+        } catch (err) {
+          if (REJECTED.has(err?.code)) {
+            store.dequeue(item.id);
+            onRejected(item, err.code);
+            showData(store.loadCache());
+            continue;
+          }
+          // network, server, unauthorized and anything unexpected: keep the item.
+          setState('pending');
+          return;
+        }
       }
+    } finally {
+      running = false;
     }
   }
 
   function flush() {
-    if (flushing) return flushing;
-    flushing = run().finally(() => { flushing = null; });
+    if (running) return flushing;
+    running = true;
+    flushing = run();
     return flushing;
   }
 

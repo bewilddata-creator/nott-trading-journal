@@ -200,3 +200,20 @@ test('a bootstrap result older than the cache is ignored', async () => {
   assert.equal(data.length, 0);
   assert.equal(store.loadCache().version, 3);
 });
+
+test('a save made right after awaiting the post-flush refresh is sent', async () => {
+  const g = gate();
+  const { sync, store, calls } = setup({
+    bootstrap: (_p, n) => (n === 1 ? g.promise : { unchanged: true, version: 3 }),
+  });
+  const first = sync.save('trade.save', trade('A'));
+  await new Promise((r) => setImmediate(r));
+  const shared = sync.refresh();
+  g.release({ unchanged: true, version: 3 });
+  await shared;
+  const second = sync.save('trade.save', trade('B'));
+  await Promise.all([first, second]);
+  assert.deepEqual(saves(calls).map((c) => c.payload.id), ['A', 'B']);
+  assert.equal(store.queue().length, 0);
+  assert.deepEqual(sync.status(), { state: 'saved', pending: 0 });
+});
