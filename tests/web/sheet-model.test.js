@@ -113,3 +113,15 @@ test('sheetYears', () => {
   assert.deepEqual(sheetYears(data, 2026), [2026, 2025, 2024]);
   assert.deepEqual(sheetYears(data, 2024), [2025, 2024]);
 });
+
+test('signs come from the 2-decimal rounded value', () => {
+  const data = {
+    trades: [T({ id: 'z', profit_loss: 10 })],
+    fees: [{ id: 'a', trade_id: 'z', amount: 0.1 }, { id: 'b', trade_id: 'z', amount: 0.2 }, { id: 'c', trade_id: 'z', amount: -0.3 }],
+  };
+  const [r] = sheetRows(data, { year: 2026 });
+  assert.equal(r.carryFees, '0.00');
+  assert.equal(r.carrySign, '');
+  assert.equal(r.net, '+10.00');
+  assert.equal(r.netSign, 'pos');
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatNumber, formatSigned, padDecimals, parseNumber, pasteResult, reformatTyping } from '../../web/js/format.js';
+import { formatMin, formatNumber, formatSigned, padDecimals, parseNumber, pasteResult, reformatTyping } from '../../web/js/format.js';
 
 test('formatNumber groups and fixes decimals', () => {
   assert.equal(formatNumber(55524, 2), '55,524.00');
@@ -122,4 +122,11 @@ test('padDecimals leaves invalid text alone', () => {
   for (const t of ['', '-', '14 000', '$1,000', '1,2,3', '1.2.3', 'abc']) {
     assert.equal(padDecimals(t, 2), null, t);
   }
+});
+
+test('formatMin keeps own decimals', () => {
+  assert.equal(formatMin(0.0000123, 2), '0.0000123');
+  assert.equal(formatMin(55524, 2), '55,524.00');
+  assert.equal(formatMin(0.5, 0), '0.5');
+  assert.equal(formatMin(1e-7, 2), '0.0000001');
 });

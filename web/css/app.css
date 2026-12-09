@@ -212,3 +212,27 @@ button.danger { color: var(--pnl-negative); }
   #app { padding: 12px; }
   .nav a { padding: 6px 8px; }
 }
+
+/* Sheet page */
+.sheet-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.sheet-filters .field { flex: 0 1 140px; min-width: 110px; }
+.sheet-filters .field:nth-child(2) { flex: 1 1 200px; }
+.sheet-count { margin: 12px 0 8px; font-family: var(--mono); }
+.sheet-scroll { overflow: auto; max-height: 70vh; border: 1px solid var(--outline); border-radius: 6px; }
+.sheet-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; }
+.sheet-table th, .sheet-table td { padding: 6px 10px; border-bottom: 1px solid var(--outline); text-align: left; vertical-align: top; background: var(--surface); }
+.sheet-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-subtle); font: 500 11px/16px var(--mono); letter-spacing: .4px; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
+.sheet-table th:first-child, .sheet-table td:first-child { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--outline); }
+.sheet-table th:first-child { z-index: 3; }
+.sheet-table .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+.sheet-table .nowrap { white-space: nowrap; }
+.sheet-table .clip { min-width: 180px; max-width: 260px; }
+.sheet-table .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet-table td.graded { color: var(--bg); }
+.sheet-table tr.is-open td { background: var(--surface-subtle); font-style: italic; }
+.sheet-table tr.is-open td.graded { font-style: normal; }
+.sheet-table tr.is-open td.pnl, .sheet-table tr.is-open td.name { font-style: normal; }
+.sheet-table td.pnl-pos { color: var(--pnl-positive); }
+.sheet-table td.pnl-neg { color: var(--pnl-negative); }
+.sheet-table .sheet-empty { text-align: center; color: var(--muted); padding: 24px; }
+.sheet-table a.button-link { color: var(--primary); text-decoration: none; font: 500 12px/16px var(--mono); }

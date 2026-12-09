@@ -8,6 +8,7 @@ import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
 import { renderLogin } from './views/login.js';
 import { renderPlaceholder } from './views/placeholder.js';
 import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
+import { renderSheet } from './views/sheet.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
 import { tradingDate } from './dates.js';
 
@@ -28,6 +29,12 @@ let data = null;
 let main = null;
 // The first load failed and there is no cached copy to show.
 let loadFailed = false;
+// Sheet filters, kept in memory so they survive page switches.
+const sheetState = { year: Number(tradingDate().slice(0, 4)), search: '', market: '', instrument: '', grade: '', type: '', month: '' };
+function setSheetState(patch) {
+  Object.assign(sheetState, patch);
+  renderRoute();
+}
 
 const webAppUrl = pickWebAppUrl(location.hostname, WEB_APP_URLS);
 
@@ -117,6 +124,10 @@ function renderRoute() {
   }
   if (page === 'trades') {
     renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate });
+    return;
+  }
+  if (page === 'sheet') {
+    renderSheet(main, { data, today: tradingDate(), state: sheetState, setState: setSheetState });
     return;
   }
   renderPlaceholder(main, { ...PAGES[page], id });

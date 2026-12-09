@@ -5,6 +5,7 @@ const SEARCH_FIELDS = ['instrument', 'market', 'strategy', 'rule_break', 'type',
 
 const str = (v) => (v == null ? '' : String(v));
 const sign = (n) => (typeof n === 'number' && n > 0 ? 'pos' : typeof n === 'number' && n < 0 ? 'neg' : '');
+const r2 = (n) => Math.round((n + Math.sign(n) * 1e-9) * 100) / 100;
 const yearOf = (ymd) => Number(str(ymd).slice(0, 4));
 
 export function sheetYears(data, currentYear) {
@@ -41,9 +42,10 @@ function toRow(trade, sizes, fees) {
   const mine = sizes.filter((s) => s.trade_id === trade.id).sort((a, b) => a.seq - b.seq);
   const linked = fees.filter((f) => f.trade_id === trade.id);
   const hasFees = linked.length > 0;
-  const carry = hasFees ? linked.reduce((sum, f) => sum + Number(f.amount || 0), 0) : null;
-  const pl = open || trade.profit_loss === '' || trade.profit_loss == null ? null : Number(trade.profit_loss);
-  const net = hasFees && pl !== null ? pl + carry : null;
+  let carry = hasFees ? linked.reduce((sum, f) => sum + Number(f.amount || 0), 0) : null;
+  if (carry !== null) carry = r2(carry);
+  const pl = open || trade.profit_loss === '' || trade.profit_loss == null ? null : r2(Number(trade.profit_loss));
+  const net = hasFees && pl !== null ? r2(pl + carry) : null;
   return {
     id: trade.id,
     status: open ? 'open' : 'closed',
