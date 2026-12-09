@@ -27,6 +27,11 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
     if (view) onData(view);
   }
 
+  // Leave the state consistent with the queue when we stop because the session ended.
+  function settleInactive() {
+    setState(store.queue().length ? 'pending' : 'saved');
+  }
+
   function refresh() {
     if (refreshing) return refreshing;
     refreshing = (async () => {
@@ -53,7 +58,7 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
   async function run() {
     try {
       for (;;) {
-        if (!isActive()) return;
+        if (!isActive()) return settleInactive();
         const [item] = store.queue();
         if (!item) {
           setState('saved');
@@ -69,7 +74,7 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
         try {
           await api.call(item.action, item.payload);
           store.dequeue(item.id);
-          if (!isActive()) return;
+          if (!isActive()) return settleInactive();
         } catch (err) {
           if (REJECTED.has(err?.code)) {
             store.dequeue(item.id);

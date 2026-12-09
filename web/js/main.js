@@ -37,7 +37,7 @@ const api = createApi({
 const sync = createSync({
   api,
   store,
-  isActive: () => main !== null && session.isValid(Date.now()),
+  isActive: () => main !== null, // expiry is handled by the server's unauthorized reply
   onData: (d) => {
     data = d;
     renderRoute();

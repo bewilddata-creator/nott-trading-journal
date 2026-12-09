@@ -252,3 +252,40 @@ test('flush stops quietly and keeps queued items once the session ended', async 
   assert.deepEqual(calls, ['trade.save']);
   assert.equal(store.queue().length, 1);
 });
+
+function inactiveSetup(items, startInactive) {
+  let active = !startInactive;
+  const store = createStore(fakeStorage());
+  const sync = createSync({
+    api: { call: async () => { active = false; return {}; } },
+    store,
+    isActive: () => active,
+  });
+  for (let i = 0; i < items; i++) store.enqueue({ action: 'trade.save', payload: trade(`T${i}`) });
+  return { sync };
+}
+
+test('status after an inactive early return at the top of the loop reflects the queue', async () => {
+  const { sync } = inactiveSetup(2, true);
+  await sync.flush();
+  assert.deepEqual(sync.status(), { state: 'pending', pending: 2 });
+});
+
+test('status after an inactive early return following a send is saved when the queue is empty', async () => {
+  const { sync } = inactiveSetup(1, false);
+  await sync.flush();
+  assert.deepEqual(sync.status(), { state: 'saved', pending: 0 });
+});
+
+test('status after an inactive early return following a send is pending when items remain', async () => {
+  const { sync } = inactiveSetup(2, false);
+  await sync.flush();
+  assert.deepEqual(sync.status(), { state: 'pending', pending: 1 });
+});
+
+test('an inactive refresh leaves the status alone', async () => {
+  const store = createStore(fakeStorage());
+  const sync = createSync({ api: { call: async () => baseData() }, store, isActive: () => false });
+  await sync.refresh();
+  assert.deepEqual(sync.status(), { state: 'saved', pending: 0 });
+});
