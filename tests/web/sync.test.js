@@ -1,0 +1,159 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore } from '../../web/js/store.js';
+import { createSync } from '../../web/js/sync.js';
+import { ApiError } from '../../web/js/api.js';
+
+function fakeStorage() {
+  const m = new Map();
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); },
+  };
+}
+
+const baseData = (extra = {}) => ({ version: 3, lists: {}, config: {}, trades: [], sizes: [], fees: [], ...extra });
+const trade = (id) => ({ id, pair: 'EURUSD', sizes: [{ seq: 1, date: '2026-12-01', size: 1000 }] });
+
+function setup(handlers = {}) {
+  const store = createStore(fakeStorage());
+  store.saveCache(baseData());
+  const calls = [];
+  const api = {
+    async call(action, payload) {
+      calls.push({ action, payload });
+      const h = handlers[action];
+      if (!h) return action === 'bootstrap' ? { unchanged: true, version: 3 } : {};
+      return h(payload, calls.filter((c) => c.action === action).length);
+    },
+  };
+  const data = [];
+  const statuses = [];
+  const rejected = [];
+  const sync = createSync({
+    api, store,
+    onData: (d) => data.push(d),
+    onStatus: (s) => statuses.push(s),
+    onRejected: (item, code) => rejected.push({ item, code }),
+  });
+  return { store, calls, sync, data, statuses, rejected };
+}
+
+const saves = (calls) => calls.filter((c) => c.action === 'trade.save');
+
+test('save shows data before the network answers', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { sync, data } = setup({ 'trade.save': () => gate });
+  const p = sync.save('trade.save', trade('t1'));
+  assert.equal(data.length, 1);
+  assert.equal(data[0].trades[0].id, 't1');
+  release({});
+  await p;
+});
+
+test('success dequeues and refreshes', async () => {
+  const { sync, store, calls } = setup();
+  await sync.save('trade.save', trade('t1'));
+  assert.equal(store.queue().length, 0);
+  const boot = calls.find((c) => c.action === 'bootstrap');
+  assert.deepEqual(boot.payload, { since: 3 });
+  assert.deepEqual(sync.status(), { state: 'saved', pending: 0 });
+});
+
+test('network failure keeps the item and a later flush sends it once', async () => {
+  const { sync, calls } = setup({
+    'trade.save': (_p, n) => { if (n === 1) throw new ApiError('network'); return {}; },
+  });
+  await sync.save('trade.save', trade('t1'));
+  assert.deepEqual(sync.status(), { state: 'pending', pending: 1 });
+  await sync.flush();
+  await sync.flush();
+  assert.equal(saves(calls).length, 2);
+  assert.deepEqual(sync.status(), { state: 'saved', pending: 0 });
+});
+
+test('unauthorized and unexpected errors keep the item', async () => {
+  for (const err of [new ApiError('unauthorized'), new Error('boom')]) {
+    const { sync } = setup({ 'trade.save': () => { throw err; } });
+    await sync.save('trade.save', trade('t1'));
+    assert.deepEqual(sync.status(), { state: 'pending', pending: 1 });
+  }
+});
+
+test('conflict is dropped and reported, and the rest still flushes', async () => {
+  const { sync, store, rejected, calls } = setup({
+    'trade.save': (p) => { if (p.id === 'a') throw new ApiError('conflict'); return {}; },
+  });
+  store.enqueue({ action: 'trade.save', payload: trade('a') });
+  store.enqueue({ action: 'trade.save', payload: trade('b') });
+  await sync.flush();
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].code, 'conflict');
+  assert.equal(rejected[0].item.payload.id, 'a');
+  assert.equal(store.queue().length, 0);
+  assert.deepEqual(saves(calls).map((c) => c.payload.id), ['a', 'b']);
+});
+
+test('items are sent in order', async () => {
+  const { sync, store, calls } = setup();
+  store.enqueue({ action: 'trade.save', payload: trade('A') });
+  store.enqueue({ action: 'trade.save', payload: trade('B') });
+  await sync.flush();
+  assert.deepEqual(saves(calls).map((c) => c.payload.id), ['A', 'B']);
+});
+
+test('concurrent flush calls send the item once', async () => {
+  const { sync, store, calls } = setup();
+  store.enqueue({ action: 'trade.save', payload: trade('t1') });
+  await Promise.all([sync.flush(), sync.flush()]);
+  assert.equal(saves(calls).length, 1);
+});
+
+test('concurrent refresh calls share one request', async () => {
+  const { sync, calls } = setup();
+  await Promise.all([sync.refresh(), sync.refresh()]);
+  assert.equal(calls.filter((c) => c.action === 'bootstrap').length, 1);
+});
+
+test('refresh with unchanged does not call onData', async () => {
+  const { sync, data } = setup();
+  await sync.refresh();
+  assert.equal(data.length, 0);
+});
+
+test('refresh sends {} without a cache and swallows network errors', async () => {
+  const { sync, store, calls, data } = setup({ bootstrap: () => { throw new ApiError('network'); } });
+  store.clearCache();
+  await sync.refresh();
+  assert.deepEqual(calls[0].payload, {});
+  assert.equal(data.length, 0);
+});
+
+test('refresh keeps an unsent trade on screen', async () => {
+  const { sync, store, data } = setup({
+    'trade.save': () => { throw new ApiError('network'); },
+    bootstrap: () => baseData({ version: 4 }),
+  });
+  await sync.save('trade.save', trade('t1'));
+  assert.equal(store.queue().length, 1);
+  await sync.refresh();
+  const last = data[data.length - 1];
+  assert.ok(last.trades.some((t) => t.id === 't1'));
+  assert.equal(store.loadCache().version, 4);
+});
+
+test('save without a cache still enqueues and flushes, onData only if data exists', async () => {
+  const { sync, store, data, calls } = setup();
+  store.clearCache();
+  await sync.save('trade.save', trade('t1'));
+  assert.equal(saves(calls).length, 1);
+  assert.equal(data.length, 0);
+});
+
+test('onStatus fires on changes without consecutive duplicates', async () => {
+  const { sync, statuses } = setup();
+  await sync.save('trade.save', trade('t1'));
+  assert.deepEqual(statuses.map((s) => s.state), ['pending', 'saving', 'saved']);
+});
