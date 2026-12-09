@@ -170,3 +170,107 @@ test('HTTP: non-object payload is invalid', () => {
   assert.deepEqual(call({ action: 'echo' }), { ok: true, data: {} });
   assert.deepEqual(call({ action: 'echo', payload: { a: 1 } }), { ok: true, data: { a: 1 } });
 });
+
+// ---- auth.login ----
+const NOW_SEC = Math.floor(T / 1000);
+const baseClaims = () => ({ aud: 'cid', email: 'a@x.com', email_verified: 'true', exp: String(NOW_SEC + 600) });
+
+function loginHarness({ claims = {}, code = 200, body, props = {}, fetchImpl } = {}) {
+  const calls = [];
+  const fetch = fetchImpl
+    ? (...a) => { calls.push(a); return fetchImpl(...a); }
+    : (...a) => {
+        calls.push(a);
+        const text = body !== undefined ? body : JSON.stringify({ ...baseClaims(), ...claims });
+        return { getResponseCode: () => code, getContentText: () => text };
+      };
+  const h = loadBackend({ props: { ...PROPS, OAUTH_CLIENT_ID: 'cid', ...props }, now: T, fetch });
+  return { ...h, calls, login: (payload) => h.call({ action: 'auth.login', payload }) };
+}
+
+test('login: valid token returns session token, email, exp', () => {
+  const { ctx, login, calls } = loginHarness();
+  const r = login({ idToken: 'g.id.tok' });
+  assert.equal(r.ok, true);
+  assert.equal(r.data.email, 'a@x.com');
+  assert.equal(r.data.exp, T + 30 * DAY);
+  assert.equal(ctx.verifySessionToken_(r.data.token, T), 'a@x.com');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'https://oauth2.googleapis.com/tokeninfo?id_token=g.id.tok');
+  assert.equal(calls[0][1].muteHttpExceptions, true);
+});
+
+test('login: idToken is URL-encoded', () => {
+  const { login, calls } = loginHarness();
+  login({ idToken: 'a&b=c d' });
+  assert.equal(calls[0][0], 'https://oauth2.googleapis.com/tokeninfo?id_token=a%26b%3Dc%20d');
+});
+
+test('login: email normalised and boolean email_verified accepted', () => {
+  const { login } = loginHarness({ claims: { email: ' A@X.com ', email_verified: true } });
+  const r = login({ idToken: 't' });
+  assert.equal(r.ok, true);
+  assert.equal(r.data.email, 'a@x.com');
+});
+
+for (const [name, opts] of [
+  ['aud mismatch', { claims: { aud: 'other' } }],
+  ['email_verified false', { claims: { email_verified: 'false' } }],
+  ['email_verified missing', { claims: { email_verified: undefined } }],
+  ['exp in the past', { claims: { exp: String(NOW_SEC - 1) } }],
+  ['exp equal to now', { claims: { exp: String(NOW_SEC) } }],
+  ['exp non-numeric', { claims: { exp: 'soon' } }],
+  ['exp missing', { claims: { exp: undefined } }],
+  ['email missing', { claims: { email: undefined } }],
+  ['tokeninfo HTTP 400', { code: 400, body: '{"error":"invalid_token"}' }],
+  ['non-JSON body', { body: '<html>nope</html>' }],
+  ['JSON null body', { body: 'null' }],
+  ['OAUTH_CLIENT_ID missing', { props: { OAUTH_CLIENT_ID: '' } }]
+]) {
+  test(`login: ${name} is unauthorized`, () => {
+    const { login } = loginHarness(opts);
+    assert.deepEqual(login({ idToken: 't' }), { ok: false, error: 'unauthorized' });
+  });
+}
+
+test('login: OAUTH_CLIENT_ID unset fails closed even when aud is empty', () => {
+  const { login } = loginHarness({ claims: { aud: '' }, props: { OAUTH_CLIENT_ID: undefined } });
+  assert.deepEqual(login({ idToken: 't' }), { ok: false, error: 'unauthorized' });
+});
+
+test('login: valid Google account not on the list is not_allowed', () => {
+  const { login } = loginHarness({ claims: { email: 'stranger@x.com' } });
+  assert.deepEqual(login({ idToken: 't' }), { ok: false, error: 'not_allowed' });
+});
+
+test('login: missing or bad idToken is invalid and never fetches', () => {
+  const { login, calls } = loginHarness();
+  for (const payload of [{}, { idToken: '' }, { idToken: 5 }, { idToken: null }]) {
+    assert.deepEqual(login(payload), { ok: false, error: 'invalid', field: 'idToken' });
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('login: network failure is server and leaks no token', () => {
+  const { login, logs } = loginHarness({
+    fetchImpl: () => { throw new Error('DNS error: https://oauth2.googleapis.com/tokeninfo?id_token=SECRETTOK'); }
+  });
+  assert.deepEqual(login({ idToken: 'SECRETTOK' }), { ok: false, error: 'server' });
+  assert.equal(JSON.stringify(logs).includes('SECRETTOK'), false);
+});
+
+test('login: missing SESSION_SECRET is server', () => {
+  const { login } = loginHarness({ props: { SESSION_SECRET: undefined } });
+  assert.deepEqual(login({ idToken: 't' }), { ok: false, error: 'server' });
+});
+
+test('login route is open: no session token needed', () => {
+  const { ctx } = loginHarness();
+  assert.equal(ctx.ROUTES_['auth.login'].open, true);
+});
+
+test('base64DecodeWebSafe fake rejects unpadded input like Apps Script', () => {
+  const { ctx } = load();
+  assert.throws(() => ctx.Utilities.base64DecodeWebSafe('abc'));
+  assert.doesNotThrow(() => ctx.Utilities.base64DecodeWebSafe('abc='));
+});

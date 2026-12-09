@@ -58,6 +58,7 @@ function createSessionToken_(email, nowMs) {
 
 // Returns the normalised email, or null for anything not a currently valid session.
 function verifySessionToken_(token, nowMs) {
+  // The blanket catch is deliberate: any malformed token must fail closed (null), never throw.
   try {
     var secret = sessionSecret_();
     if (!secret || typeof token !== 'string') return null;
@@ -73,3 +74,53 @@ function verifySessionToken_(token, nowMs) {
     return null;
   }
 }
+
+// Asks Google to validate the ID token and returns its normalised email.
+// Throws fail_('unauthorized') for anything not a currently valid, verified token for our client.
+// Never log idToken: a network error is rethrown without the URL, which contains it.
+function verifyGoogleIdToken_(idToken) {
+  var clientId = PropertiesService.getScriptProperties().getProperty('OAUTH_CLIENT_ID');
+  if (!clientId) fail_('unauthorized');
+
+  var res;
+  try {
+    res = UrlFetchApp.fetch(
+      'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken),
+      { muteHttpExceptions: true }
+    );
+  } catch (err) {
+    throw new Error('tokeninfo request failed');
+  }
+  if (res.getResponseCode() !== 200) fail_('unauthorized');
+
+  var claims;
+  try {
+    claims = JSON.parse(res.getContentText());
+  } catch (parseErr) {
+    fail_('unauthorized');
+  }
+  if (!claims || typeof claims !== 'object') fail_('unauthorized');
+
+  if (claims.aud !== String(clientId)) fail_('unauthorized');
+  if (claims.email_verified !== 'true' && claims.email_verified !== true) fail_('unauthorized');
+  var expSec = Number(claims.exp);
+  if (!isFinite(expSec) || !(expSec * 1000 > Date.now())) fail_('unauthorized');
+  var email = normEmail_(claims.email);
+  if (!email) fail_('unauthorized');
+  return email;
+}
+
+function authLogin_(payload) {
+  var idToken = payload.idToken;
+  if (typeof idToken !== 'string' || idToken === '') fail_('invalid', 'idToken');
+  var email = verifyGoogleIdToken_(idToken);
+  if (!isAllowed_(email)) fail_('not_allowed');
+  var nowMs = Date.now();
+  return {
+    token: createSessionToken_(email, nowMs),
+    email: email,
+    exp: nowMs + SESSION_DAYS * 864e5
+  };
+}
+
+ROUTES_['auth.login'] = { fn: authLogin_, open: true };

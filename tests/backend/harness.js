@@ -36,7 +36,11 @@ function makeUtilities() {
     computeHmacSha256Signature: (value, key) =>
       signed(crypto.createHmac('sha256', Buffer.from(toBytes(key))).update(Buffer.from(toBytes(value))).digest()),
     base64EncodeWebSafe: (input) => Buffer.from(toBytes(input)).toString('base64url'),
-    base64DecodeWebSafe: (str) => signed(Buffer.from(str, 'base64url')),
+    // Real Apps Script requires '=' padding on decode.
+    base64DecodeWebSafe: (str) => {
+      if (String(str).length % 4 !== 0) throw new Error('Input is not a valid base64 string (missing padding)');
+      return signed(Buffer.from(str, 'base64url'));
+    },
     newBlob: (bytes) => ({
       getDataAsString: () => Buffer.from(bytes.map((b) => (b < 0 ? b + 256 : b))).toString('utf8')
     }),
