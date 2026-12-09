@@ -212,6 +212,22 @@ export function openLabel(trade, daysHeld, today) {
 //   rejectedConflict: the server rejected our write to this trade as a conflict
 // Returns 'keep' | 'adopt' | 'reload' | 'conflict' | 'notFound'. Only a confirmed own write
 // may be adopted silently; anything else that moved the trade underneath edits is a conflict.
+// The open date changed from prevOpen. The first size date, and on a new form the date sold,
+// follow it while they still equal prevOpen (the user has not picked their own). Mutates form.
+export function followOpenDate(form, prevOpen) {
+  const out = { sizes: false, date_sold: false };
+  const first = form.sizes && form.sizes[0];
+  if (first && first.date === prevOpen) {
+    first.date = form.date_opened;
+    out.sizes = true;
+  }
+  if (form.isNew && form.date_sold === prevOpen) {
+    form.date_sold = form.date_opened;
+    out.date_sold = true;
+  }
+  return out;
+}
+
 export function editSyncAction({ queued, exists, stored, base, dirty, awaitingOwn, rejectedConflict }) {
   if (!exists) return queued ? 'keep' : 'notFound';
   if (queued) return 'keep';

@@ -1,7 +1,9 @@
 // Trade logging page: the trade form (left) and the side panel (right).
 // The form is built once per route visit; later data only refreshes the panel and the
 // list-backed selects, so nothing the user is typing is ever rebuilt underneath them.
-import { emptyForm, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction } from '../trades/model.js';
+import {
+  emptyForm, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction, followOpenDate as followDates,
+} from '../trades/model.js';
 import { showNotice, clearNotice, NOTICE_COPY } from '../ui/notice.js';
 import { el } from '../ui/dom.js';
 import { renderTradesPanel } from './trades-panel.js';
@@ -167,8 +169,11 @@ function update(ctx) {
     if (queued) v.awaitingOwn = true;
     else if (action !== 'keep') v.awaitingOwn = false;
     if (action === 'notFound') {
+      const lost = v.dirty;
       dropDraft();
-      return renderNotFound(v.root);
+      renderNotFound(v.root);
+      if (lost) showNotice(NOTICE_COPY.deletedElsewhere);
+      return;
     }
     if (action === 'reload') return reloadFromStored(); // nothing typed yet: show the latest (R4)
     if (action === 'adopt') {
@@ -212,14 +217,15 @@ function changed(key) {
   if (key === 'date_sold' || key === 'status') renderPanel();
 }
 
-// The first entry follows the open date while it still matches the previous one.
+// The first entry (and a new trade's date sold) follow the open date while still unchanged.
 function followOpenDate() {
-  const first = v.form.sizes[0];
-  if (first && first.date === v.lastOpenDate) {
-    first.date = v.form.date_opened;
-    renderSizes(v);
-  }
+  const moved = followDates(v.form, v.lastOpenDate);
   v.lastOpenDate = v.form.date_opened;
+  if (moved.sizes) renderSizes(v);
+  if (moved.date_sold) {
+    if (v.focusEls.date_sold) v.focusEls.date_sold.value = v.form.date_sold;
+    renderPanel();
+  }
 }
 
 function touch(key) {
@@ -268,10 +274,14 @@ function onSave() {
     renderPanel();
     flashSaved();
   } else {
-    flashNext = true;
-    v.ctx.navigate('#/trades');
+    const to = returnTo();
+    flashNext = to === '#/trades';
+    v.ctx.navigate(to);
   }
 }
+
+// An edit goes back to the page it was opened from (the Sheet or Trade logging).
+const returnTo = () => v.ctx.returnTo || '#/trades';
 
 function onCancel() {
   dropDraft();
@@ -281,7 +291,7 @@ function onCancel() {
     mountForm(v);
     renderPanel();
   } else {
-    v.ctx.navigate('#/trades');
+    v.ctx.navigate(returnTo());
   }
 }
 
@@ -289,5 +299,5 @@ function onDelete() {
   if (!confirm('Delete this trade?')) return;
   if (!enqueue('trade.delete', { id: v.form.id, base_updated_at: v.form.base_updated_at })) return;
   dropDraft();
-  v.ctx.navigate('#/trades');
+  v.ctx.navigate(returnTo());
 }

@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn,
-  sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, openLabel, isActiveRow, editSyncAction
+  sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, openLabel, isActiveRow, editSyncAction, followOpenDate
 } from '../../web/js/trades/model.js';
+import { NOTICE_COPY } from '../../web/js/ui/notice.js';
 
 function validForm(over = {}) {
   return {
@@ -278,4 +279,33 @@ test('editSyncAction: own confirmed write is adopted at confirm, then a foreign 
   assert.equal(editSyncAction(s), 'keep');
   // 3. Another device saves U2 before our next refresh: not ours, so a conflict.
   assert.equal(editSyncAction({ ...s, stored: 'U2' }), 'conflict');
+});
+
+test('followOpenDate: first size and (new form only) date sold follow the open date while unchanged', () => {
+  const f = emptyForm('2026-12-09');
+  let r = followOpenDate(f, '2026-12-09');
+  // nothing changed yet: still equal to the old date, so both now follow
+  f.date_opened = '2026-12-08';
+  r = followOpenDate(f, '2026-12-09');
+  assert.deepEqual(r, { sizes: true, date_sold: true });
+  assert.equal(f.sizes[0].date, '2026-12-08');
+  assert.equal(f.date_sold, '2026-12-08');
+  // The user picks a date sold: it stops following.
+  f.date_sold = '2026-12-10';
+  f.date_opened = '2026-12-07';
+  r = followOpenDate(f, '2026-12-08');
+  assert.deepEqual(r, { sizes: true, date_sold: false });
+  assert.equal(f.date_sold, '2026-12-10');
+  assert.equal(f.sizes[0].date, '2026-12-07');
+});
+
+test('followOpenDate: an edit form keeps its date sold', () => {
+  const f = { ...emptyForm('2026-12-09'), isNew: false };
+  f.date_opened = '2026-12-08';
+  assert.deepEqual(followOpenDate(f, '2026-12-09'), { sizes: true, date_sold: false });
+  assert.equal(f.date_sold, '2026-12-09');
+});
+
+test('NOTICE_COPY has the remote-delete copy', () => {
+  assert.equal(NOTICE_COPY.deletedElsewhere, 'This trade was deleted on another device. Your unsaved changes were not kept.');
 });

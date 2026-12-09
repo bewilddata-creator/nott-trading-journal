@@ -11,7 +11,8 @@ const NUM = {
   entry_price: { decimals: 2, maxDecimals: 10 },
   exit_price: { decimals: 2, maxDecimals: 10 },
   total_vol: { decimals: 4, maxDecimals: 10 },
-  profit_loss: { decimals: 2, maxDecimals: 10, allowNegative: true },
+  // Money is stored at 2 decimals.
+  profit_loss: { decimals: 2, maxDecimals: 2, allowNegative: true },
 };
 const SIZE_NUM = { decimals: 0, maxDecimals: 2 };
 

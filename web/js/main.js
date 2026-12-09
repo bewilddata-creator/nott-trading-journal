@@ -3,7 +3,7 @@ import { createApi } from './api.js';
 import { createStore } from './store.js';
 import { createSync } from './sync.js';
 import { createSession } from './session.js';
-import { parseRoute } from './router.js';
+import { parseRoute, returnRoute } from './router.js';
 import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
 import { renderLogin } from './views/login.js';
 import { renderPlaceholder } from './views/placeholder.js';
@@ -83,6 +83,17 @@ const sync = createSync({
   },
 });
 
+// The route before the current one, so an edit can go back where it came from.
+let currentHash = location.hash;
+let previousHash = '';
+function routeChanged() {
+  if (location.hash !== currentHash) {
+    previousHash = currentHash;
+    currentHash = location.hash;
+  }
+  renderRoute();
+}
+
 const navigate = (hash) => {
   location.hash = hash;
 };
@@ -123,7 +134,7 @@ function renderRoute() {
     return;
   }
   if (page === 'trades') {
-    renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate });
+    renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash) });
     return;
   }
   if (page === 'sheet') {
@@ -183,7 +194,7 @@ function boot() {
   }
 }
 
-window.addEventListener('hashchange', renderRoute);
+window.addEventListener('hashchange', routeChanged);
 window.addEventListener('online', () => {
   if (main) sync.flush();
 });

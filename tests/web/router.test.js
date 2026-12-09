@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, ROUTES } from '../../web/js/router.js';
+import { parseRoute, ROUTES, returnRoute } from '../../web/js/router.js';
 
 test('ROUTES lists the five pages in nav order', () => {
   assert.deepEqual(ROUTES, ['dashboard', 'calendar', 'trades', 'fees', 'sheet']);
@@ -19,4 +19,13 @@ test('parseRoute maps hashes to page and id', () => {
 test('parseRoute decodes the id and keeps a malformed escape raw', () => {
   assert.deepEqual(parseRoute('#/trades/a%20b'), { page: 'trades', id: 'a b' });
   assert.deepEqual(parseRoute('#/trades/%E0%A4'), { page: 'trades', id: '%E0%A4' });
+});
+
+test('returnRoute goes back to the Sheet only when the edit came from it', () => {
+  assert.equal(returnRoute('#/sheet'), '#/sheet');
+  assert.equal(returnRoute('#/trades'), '#/trades');
+  assert.equal(returnRoute('#/trades/abc'), '#/trades');
+  assert.equal(returnRoute('#/dashboard'), '#/trades');
+  assert.equal(returnRoute(''), '#/trades');
+  assert.equal(returnRoute(undefined), '#/trades');
 });
