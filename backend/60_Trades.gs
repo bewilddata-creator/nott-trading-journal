@@ -149,3 +149,33 @@ function tradeResult_(tt, row, st, id) {
 }
 
 ROUTES_['trade.save'] = { fn: tradeSave_ };
+
+function tradeDelete_(payload) {
+  var p = payload || {};
+  if (typeof p.id !== 'string' || p.id === '') fail_('invalid', 'id');
+  var id = p.id;
+  var base = p.base_updated_at;
+  return withLock_(function () {
+    var tt = loadTab_('Trades');
+    var st = loadTab_('Sizes');
+    var ft = loadTab_('Fees');
+    var at = -1;
+    for (var i = 0; i < tt.rows.length; i++) {
+      if (String(tt.rows[i][tt.index.id]) === id) { at = i; break; }
+    }
+    if (at === -1) return { unchanged: true, value: { id: id } };
+    for (var f = 0; f < ft.rows.length; f++) {
+      if (String(ft.rows[f][ft.index.trade_id]) === id) fail_('has_fees');
+    }
+    if (typeof base === 'string' && base !== '' && base !== rowObject_(tt, tt.rows[at]).updated_at) fail_('conflict');
+    var prevTrades = tt.rows.length;
+    var prevSizes = st.rows.length;
+    tt.rows.splice(at, 1);
+    st.rows = st.rows.filter(function (r) { return String(r[st.index.trade_id]) !== id; });
+    saveTab_(tt, prevTrades);
+    saveTab_(st, prevSizes);
+    return { id: id };
+  });
+}
+
+ROUTES_['trade.delete'] = { fn: tradeDelete_ };

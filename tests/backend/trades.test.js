@@ -6,19 +6,21 @@ const T = Date.UTC(2026, 11, 8, 12, 0, 0);
 const PROPS = { SESSION_SECRET: 's1', ALLOWED_EMAILS: 'a@x.com' };
 const TRADE_H = ['id', 'status', 'date_opened', 'date_sold', 'market', 'instrument', 'type', 'total_size', 'size_count', 'total_vol', 'strategy', 'rule_break', 'entry_price', 'exit_price', 'profit_loss', 'feeling_before', 'feeling_during', 'feeling_after', 'grade', 'grade_note', 'source', 'created_at', 'updated_at'];
 const SIZE_H = ['trade_id', 'seq', 'date', 'size'];
+const FEE_H = ['id', 'date', 'trade_id', 'fee_type', 'amount', 'note', 'created_at', 'updated_at'];
 
 function setup(sheets) {
   const b = loadBackend({
-    sheets: sheets || { Trades: [TRADE_H], Sizes: [SIZE_H] },
+    sheets: sheets || { Trades: [TRADE_H], Sizes: [SIZE_H], Fees: [FEE_H] },
     props: PROPS,
     now: T
   });
   const token = b.ctx.createSessionToken_('a@x.com', T);
   const save = (payload) => b.call({ token, action: 'trade.save', payload });
+  const del = (payload) => b.call({ token, action: 'trade.delete', payload });
   const trades = () => JSON.parse(JSON.stringify(b.ctx.readTable_('Trades')));
   const sizes = () => JSON.parse(JSON.stringify(b.ctx.readTable_('Sizes')));
   const version = () => b.ctx.getVersion_();
-  return { ...b, save, trades, sizes, version };
+  return { ...b, save, del, trades, sizes, version };
 }
 
 function closed(over = {}) {
@@ -75,8 +77,8 @@ test('update with matching base keeps created_at and source, replaces sizes', ()
   const s = setup();
   const first = s.save(closed()).data;
   s.save(closed({ id: 'other', sizes: [{ seq: 1, date: '2026-12-01', size: 7 }] }));
-  s.ctx.Date; // no-op
   const later = loadLater(s);
+  const v0 = later.version();
   const r = later.save(closed({
     base_updated_at: first.updated_at, strategy: 'Pullback',
     sizes: [{ seq: 9, date: '2026-12-01', size: 1 }, { seq: 8, date: '2026-12-01', size: 2 }, { seq: 7, date: '2026-12-02', size: 3 }]
@@ -92,6 +94,7 @@ test('update with matching base keeps created_at and source, replaces sizes', ()
   assert.deepEqual(mine.map((x) => [x.seq, x.size]), [[1, 1], [2, 2], [3, 3]]);
   assert.equal(later.sizes().filter((x) => x.trade_id === 'other').length, 1);
   assert.equal(later.sizes().length, 4);
+  assert.equal(later.version(), v0 + 1);
 });
 
 // Same sheets, later clock, so updated_at changes.
@@ -101,6 +104,7 @@ function loadLater(s) {
   return {
     ...b,
     save: (payload) => b.call({ token, action: 'trade.save', payload }),
+    del: (payload) => b.call({ token, action: 'trade.delete', payload }),
     trades: () => JSON.parse(JSON.stringify(b.ctx.readTable_('Trades'))),
     sizes: () => JSON.parse(JSON.stringify(b.ctx.readTable_('Sizes'))),
     version: () => b.ctx.getVersion_()
@@ -212,4 +216,78 @@ test('journal text starting with = is stored and read back identical', () => {
   const s = setup();
   s.save(closed({ feeling_before: '-5 lost, felt bad' }));
   assert.equal(s.trades()[0].feeling_before, '-5 lost, felt bad');
+});
+
+test('update shrinking sizes 3 to 1 leaves exactly one row, others intact', () => {
+  const s = setup();
+  const three = [1, 2, 3].map((n) => ({ seq: n, date: '2026-12-01', size: n }));
+  const first = s.save(closed({ sizes: three })).data;
+  s.save(closed({ id: 'other', sizes: [{ seq: 1, date: '2026-12-01', size: 7 }, { seq: 2, date: '2026-12-02', size: 8 }] }));
+  const l = loadLater(s);
+  assert.equal(l.save(closed({ base_updated_at: first.updated_at, sizes: [{ seq: 1, date: '2026-12-01', size: 5 }] })).ok, true);
+  assert.equal(l.sizes().filter((x) => x.trade_id === 'tr1').length, 1);
+  assert.equal(l.sizes().filter((x) => x.trade_id === 'other').length, 2);
+  assert.equal(l.sizes().length, 3);
+});
+
+test('create retried after a lost response is idempotent', () => {
+  const s = setup();
+  const first = s.save(closed());
+  const v = s.version();
+  const again = s.save(closed({ base_updated_at: '' }));
+  assert.equal(again.ok, true);
+  assert.equal(again.data.updated_at, first.data.updated_at);
+  assert.equal(s.version(), v);
+  assert.equal(s.sizes().length, 2);
+  assert.equal(s.trades().length, 1);
+});
+
+test('delete removes trade and its sizes, bumps version', () => {
+  const s = setup();
+  const first = s.save(closed()).data;
+  s.save(closed({ id: 'other', sizes: [{ seq: 1, date: '2026-12-01', size: 7 }] }));
+  const v = s.version();
+  const r = s.del({ id: 'tr1', base_updated_at: first.updated_at });
+  assert.deepEqual(r, { ok: true, data: { id: 'tr1' } });
+  assert.deepEqual(s.trades().map((t) => t.id), ['other']);
+  assert.deepEqual(s.sizes().map((z) => z.trade_id), ['other']);
+  assert.equal(s.version(), v + 1);
+});
+
+test('second delete is ok with no version bump', () => {
+  const s = setup();
+  s.save(closed());
+  s.del({ id: 'tr1' });
+  const v = s.version();
+  const writes = s.ss.writeCount;
+  assert.deepEqual(s.del({ id: 'tr1' }), { ok: true, data: { id: 'tr1' } });
+  assert.equal(s.version(), v);
+  assert.equal(s.ss.writeCount, writes);
+});
+
+test('delete with linked fee returns has_fees and changes nothing', () => {
+  const s = setup({ Trades: [TRADE_H], Sizes: [SIZE_H], Fees: [FEE_H, ['f1', '', 'tr1', 'commission', 5, '', '', '']] });
+  s.save(closed());
+  const v = s.version();
+  const snap = JSON.stringify(s.ss.tabs);
+  assert.deepEqual(s.del({ id: 'tr1' }), { ok: false, error: 'has_fees' });
+  assert.equal(s.version(), v);
+  assert.equal(JSON.stringify(s.ss.tabs), snap);
+});
+
+test('delete with stale base conflicts; empty base is allowed', () => {
+  const s = setup();
+  const first = s.save(closed()).data;
+  const l = loadLater(s);
+  l.save(closed({ base_updated_at: first.updated_at, strategy: 'X' }));
+  assert.deepEqual(l.del({ id: 'tr1', base_updated_at: first.updated_at }), { ok: false, error: 'conflict' });
+  assert.equal(l.trades().length, 1);
+  assert.equal(l.del({ id: 'tr1', base_updated_at: '' }).ok, true);
+  assert.equal(l.trades().length, 0);
+});
+
+test('delete rejects a bad id', () => {
+  const s = setup();
+  assert.deepEqual(s.del({ id: '' }), { ok: false, error: 'invalid', field: 'id' });
+  assert.deepEqual(s.del({ id: 5 }), { ok: false, error: 'invalid', field: 'id' });
 });
