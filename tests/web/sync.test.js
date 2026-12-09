@@ -157,3 +157,46 @@ test('onStatus fires on changes without consecutive duplicates', async () => {
   await sync.save('trade.save', trade('t1'));
   assert.deepEqual(statuses.map((s) => s.state), ['pending', 'saving', 'saved']);
 });
+
+function gate() {
+  let release;
+  const promise = new Promise((r) => { release = r; });
+  return { promise, release };
+}
+
+test('a save landing during the post-flush refresh is still sent', async () => {
+  const g = gate();
+  const { sync, store, calls } = setup({
+    bootstrap: (_p, n) => (n === 1 ? g.promise : { unchanged: true, version: 3 }),
+  });
+  const first = sync.save('trade.save', trade('A'));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.filter((c) => c.action === 'bootstrap').length, 1);
+  const second = sync.save('trade.save', trade('B'));
+  g.release({ unchanged: true, version: 3 });
+  await Promise.all([first, second]);
+  assert.deepEqual(saves(calls).map((c) => c.payload.id), ['A', 'B']);
+  assert.equal(store.queue().length, 0);
+  assert.deepEqual(sync.status(), { state: 'saved', pending: 0 });
+});
+
+test('a stale in-flight refresh does not hide a just-saved trade', async () => {
+  const stale = gate();
+  const { sync, data, store } = setup({
+    bootstrap: (_p, n) => (n === 1 ? stale.promise : baseData({ version: 5, trades: [{ id: 'a', pair: 'EURUSD', total_size: 1000, size_count: 1 }] })),
+  });
+  const r = sync.refresh();
+  const s = sync.save('trade.save', trade('a'));
+  await new Promise((x) => setImmediate(x));
+  stale.release(baseData({ version: 4 }));
+  await Promise.all([r, s]);
+  assert.ok(data[data.length - 1].trades.some((t) => t.id === 'a'));
+  assert.equal(store.loadCache().version, 5);
+});
+
+test('a bootstrap result older than the cache is ignored', async () => {
+  const { sync, data, store } = setup({ bootstrap: () => baseData({ version: 2 }) });
+  await sync.refresh();
+  assert.equal(data.length, 0);
+  assert.equal(store.loadCache().version, 3);
+});

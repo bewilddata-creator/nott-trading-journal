@@ -33,6 +33,7 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
         const cached = store.loadCache();
         const result = await api.call('bootstrap', cached ? { since: cached.version } : {});
         if (result && result.unchanged) return;
+        if (cached && result && result.version < cached.version) return;
         store.saveCache(result);
         showData(result);
       } catch {
@@ -47,7 +48,16 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
   async function run() {
     for (;;) {
       const [item] = store.queue();
-      if (!item) break;
+      if (!item) {
+        setState('saved');
+        // A refresh already in flight may have started before the last write
+        // reached the server, so wait for it and then ask again.
+        if (refreshing) await refreshing;
+        await refresh();
+        // A save may have landed during the refresh; send it before finishing.
+        if (store.queue().length) continue;
+        return;
+      }
       setState('saving');
       try {
         await api.call(item.action, item.payload);
@@ -64,8 +74,6 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
         return;
       }
     }
-    setState('saved');
-    await refresh();
   }
 
   function flush() {
