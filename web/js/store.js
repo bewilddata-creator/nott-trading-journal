@@ -75,6 +75,41 @@ function applyItem(data, { action, payload }) {
   }
 }
 
+// Folds a confirmed write's server result into cached data, so the screen and
+// later edits see the row as the server now has it (its new updated_at above all)
+// without waiting for a refresh. Everything else, version included, is kept, so
+// the next refresh still asks for everything since the old version.
+export function mergeConfirmed(data, action, payload, result) {
+  if (!data || !result || typeof result !== 'object') return data;
+  switch (action) {
+    case 'trade.save': {
+      if (typeof result.id !== 'string' || !result.updated_at) return data;
+      const { sizes, ...row } = result;
+      return {
+        ...data,
+        trades: upsert(data.trades || [], row),
+        sizes: [
+          ...(data.sizes || []).filter((s) => s.trade_id !== row.id),
+          ...(Array.isArray(sizes) ? sizes : []),
+        ],
+      };
+    }
+    case 'trade.delete': {
+      const id = typeof result.id === 'string' ? result.id : payload?.id;
+      if (typeof id !== 'string') return data;
+      return {
+        ...data,
+        trades: (data.trades || []).filter((t) => t.id !== id),
+        sizes: (data.sizes || []).filter((s) => s.trade_id !== id),
+      };
+    }
+    case 'list.add':
+      return Array.isArray(result.lists) ? { ...data, lists: result.lists } : data;
+    default:
+      return data;
+  }
+}
+
 export function createStore(storage = globalThis.localStorage) {
   const readQueue = () => {
     const q = readJson(storage, QUEUE_KEY, []);

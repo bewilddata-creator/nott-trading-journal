@@ -265,3 +265,17 @@ test('editSyncAction: a rejected own write is never adopted (lost-update sequenc
   // Even if the rejection flag were missed, a rejected write must not look like ours.
   assert.notEqual(editSyncAction({ ...s, rejectedConflict: false, awaitingOwn: false }), 'adopt');
 });
+
+test('editSyncAction: own confirmed write is adopted at confirm, then a foreign edit is a conflict', () => {
+  // 1. Dirty edit form; our save of this trade is queued (base U0).
+  let s = { queued: true, exists: true, stored: 'U0', base: 'U0', dirty: true, awaitingOwn: true, rejectedConflict: false };
+  assert.equal(editSyncAction(s), 'keep');
+  // 2. sync confirms it and merges the result into the cache: onData shows our U1 at once,
+  //    even if the tail refresh fails. The view adopts it and clears awaitingOwn.
+  s = { ...s, queued: false, stored: 'U1' };
+  assert.equal(editSyncAction(s), 'adopt');
+  s = { ...s, base: 'U1', awaitingOwn: false };
+  assert.equal(editSyncAction(s), 'keep');
+  // 3. Another device saves U2 before our next refresh: not ours, so a conflict.
+  assert.equal(editSyncAction({ ...s, stored: 'U2' }), 'conflict');
+});

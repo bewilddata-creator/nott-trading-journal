@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore } from '../../web/js/store.js';
+import { createStore, mergeConfirmed } from '../../web/js/store.js';
 
 function fakeStorage() {
   const m = new Map();
@@ -227,4 +227,48 @@ test('applyQueue keeps updated_at, created_at and source of an edited trade', ()
   assert.equal(t.updated_at, 'U1');
   assert.equal(t.created_at, 'C1');
   assert.equal(t.source, 'app');
+});
+
+test('mergeConfirmed upserts a saved trade row and replaces its sizes', () => {
+  const data = serverData();
+  const result = {
+    id: 't1', pair: 'GBPUSD', total_size: 3, size_count: 2, updated_at: 'U1',
+    sizes: [{ trade_id: 't1', seq: 1, date: '2026-12-01', size: 1 }, { trade_id: 't1', seq: 2, date: '2026-12-02', size: 2 }],
+  };
+  const out = mergeConfirmed(data, 'trade.save', { id: 't1' }, result);
+  assert.deepEqual(out.trades, [{ id: 't1', pair: 'GBPUSD', total_size: 3, size_count: 2, updated_at: 'U1' }]);
+  assert.deepEqual(out.sizes, result.sizes);
+  assert.equal(out.version, 3);
+  assert.deepEqual(out.fees, data.fees);
+  assert.deepEqual(data, serverData(), 'input not mutated');
+  const added = mergeConfirmed(data, 'trade.save', { id: 'n' }, { id: 'n', updated_at: 'U1', sizes: [{ trade_id: 'n', seq: 1, date: 'd', size: 1 }] });
+  assert.deepEqual(added.trades.map((t) => t.id), ['t1', 'n']);
+  assert.equal(added.sizes.length, 2);
+});
+
+test('mergeConfirmed removes a deleted trade and its sizes', () => {
+  const out = mergeConfirmed(serverData(), 'trade.delete', { id: 't1' }, { id: 't1' });
+  assert.deepEqual(out.trades, []);
+  assert.deepEqual(out.sizes, []);
+  assert.equal(out.fees.length, 1);
+});
+
+test('mergeConfirmed replaces lists from a list.add result', () => {
+  const lists = [{ list: 'market', value: 'FX', parent: '', active: true, sort: 1 }];
+  assert.deepEqual(mergeConfirmed(serverData(), 'list.add', { list: 'market', value: 'FX' }, { lists }).lists, lists);
+});
+
+test('mergeConfirmed leaves data alone for unusable results and unknown actions', () => {
+  const data = serverData();
+  assert.equal(mergeConfirmed(data, 'trade.save', { id: 't1' }, {}), data);
+  assert.equal(mergeConfirmed(data, 'trade.save', { id: 't1' }, null), data);
+  assert.equal(mergeConfirmed(data, 'list.add', {}, {}), data);
+  assert.equal(mergeConfirmed(data, 'fee.save', { id: 'f1' }, { id: 'f1' }), data);
+  assert.equal(mergeConfirmed(null, 'trade.save', { id: 't1' }, { id: 't1', updated_at: 'U' }), null);
+});
+
+test('mergeConfirmed tolerates missing arrays and a result without sizes', () => {
+  const out = mergeConfirmed({ version: 1 }, 'trade.save', { id: 'a' }, { id: 'a', updated_at: 'U' });
+  assert.deepEqual(out.trades, [{ id: 'a', updated_at: 'U' }]);
+  assert.deepEqual(out.sizes, []);
 });

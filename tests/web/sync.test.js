@@ -160,9 +160,9 @@ test('onStatus fires on changes without consecutive duplicates', async () => {
 });
 
 function gate() {
-  let release;
-  const promise = new Promise((r) => { release = r; });
-  return { promise, release };
+  let release, fail;
+  const promise = new Promise((r, j) => { release = r; fail = j; });
+  return { promise, release, fail };
 }
 
 test('a save landing during the post-flush refresh is still sent', async () => {
@@ -445,4 +445,72 @@ test('invalid rejections pass the field to onRejected', async () => {
   );
   await sync.save('trade.save', trade('a'));
   assert.deepEqual(got, [{ id: 'a', code: 'invalid', field: 'entry_price' }]);
+});
+
+test('Important 2: a confirmed save reaches the cache, so a quick re-edit carries the new base', async () => {
+  const tail = gate();
+  const { sync, store, calls, data } = setup({
+    'trade.save': (p, n) => ({ id: p.id, pair: p.pair, updated_at: n === 1 ? 'U1' : 'U2', sizes: [{ trade_id: p.id, seq: 1, date: '2026-12-01', size: 1000 }] }),
+    // The first tail refresh stays in flight while the user edits again, then fails.
+    bootstrap: (_p, n) => (n === 1 ? tail.promise : { unchanged: true }),
+  });
+  store.saveCache(baseData({ trades: [{ id: 'x', pair: 'EURUSD', updated_at: 'U0' }], sizes: [] }));
+  sync.save('trade.save', { ...trade('x'), base_updated_at: 'U0' });
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(saves(calls).length, 1);
+  const shown = data[data.length - 1].trades.find((t) => t.id === 'x');
+  assert.equal(shown.updated_at, 'U1');
+  assert.equal(store.loadCache().version, 3, 'cache keeps its version so the next refresh is full');
+  assert.equal(store.loadCache().trades[0].updated_at, 'U1');
+  assert.deepEqual(store.loadCache().sizes, [{ trade_id: 'x', seq: 1, date: '2026-12-01', size: 1000 }]);
+  // The form takes its base from what onData delivered.
+  const second = sync.save('trade.save', { ...trade('x'), pair: 'GBPUSD', base_updated_at: shown.updated_at });
+  assert.equal(store.queue()[0].payload.base_updated_at, 'U1');
+  tail.fail(new ApiError('network'));
+  await second;
+  const sent = saves(calls);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].payload.base_updated_at, 'U1');
+});
+
+test('a confirmed delete and list.add reach the cache', async () => {
+  const lists = [{ list: 'market', value: 'FX', parent: '', active: true, sort: 1 }];
+  const { sync, store } = setup({ 'trade.delete': (p) => ({ id: p.id }), 'list.add': () => ({ lists }) });
+  store.saveCache(baseData({ trades: [{ id: 'x', updated_at: 'U0' }], sizes: [{ trade_id: 'x', seq: 1, date: 'd', size: 1 }] }));
+  await sync.save('trade.delete', { id: 'x', base_updated_at: 'U0' });
+  await sync.save('list.add', { list: 'market', value: 'FX' });
+  const c = store.loadCache();
+  assert.deepEqual(c.trades, []);
+  assert.deepEqual(c.sizes, []);
+  assert.deepEqual(c.lists, lists);
+});
+
+test('without a cache a confirmed write creates none', async () => {
+  const { sync, store } = setup({ 'trade.save': (p) => ({ id: p.id, updated_at: 'U1', sizes: [] }) });
+  store.clearCache();
+  await sync.save('trade.save', trade('x'));
+  assert.equal(store.loadCache(), null);
+});
+
+test('a refresh begun before a write is still dropped when storage throws after the write', async () => {
+  const stale = gate();
+  const storage = fakeStorage();
+  const store = createStore(storage);
+  store.saveCache(baseData());
+  let failRebase = false;
+  const realRebase = store.rebaseQueue;
+  store.rebaseQueue = (...a) => { if (failRebase) throw new Error('quota'); return realRebase(...a); };
+  const api = {
+    async call(action, p) {
+      if (action === 'bootstrap') return stale.promise;
+      failRebase = true;
+      return { id: p.id, updated_at: 'U1', sizes: [] };
+    },
+  };
+  const sync = createSync({ api, store });
+  const r = sync.refresh();
+  await sync.save('trade.save', trade('x'));
+  stale.release(baseData({ version: 9 }));
+  await r;
+  assert.notEqual(store.loadCache().version, 9);
 });

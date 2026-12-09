@@ -1,5 +1,7 @@
 // Sync engine: sends queued writes in order, exactly once, and refreshes data.
 
+import { mergeConfirmed } from './store.js';
+
 const REJECTED = new Set(['invalid', 'conflict', 'has_fees']);
 const REFRESH_ERRORS = new Set(['network', 'server']);
 const noop = () => {};
@@ -119,10 +121,21 @@ export function createSync({
         try {
           const result = await api.call(item.action, item.payload);
           store.dequeue(item.id);
+          // Counted first: even if storage throws below, an older refresh must be dropped.
+          confirmedWrites++;
           // Later writes to the same row must build on the version just written.
           if (result?.id && result?.updated_at) store.rebaseQueue(result.id, result.updated_at);
-          confirmedWrites++;
           if (!isActive()) return settleInactive();
+          // The cache and the screen take the confirmed row now, not at the next refresh,
+          // so an edit made before that refresh lands starts from the new updated_at.
+          const cached = readCache();
+          if (cached) {
+            const merged = mergeConfirmed(cached, item.action, item.payload, result);
+            if (merged !== cached) {
+              store.saveCache(merged);
+              showData(merged);
+            }
+          }
         } catch (err) {
           if (REJECTED.has(err?.code)) {
             store.dequeue(item.id);
