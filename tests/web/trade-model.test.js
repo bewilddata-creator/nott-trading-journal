@@ -1,0 +1,158 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn
+} from '../../web/js/trades/model.js';
+
+function validForm(over = {}) {
+  return {
+    ...emptyForm('2026-12-09'),
+    instrument: 'BTC', strategy: 'Breakout', entry_price: '55,524.00', exit_price: '56,000.00',
+    profit_loss: '100.00', sizes: [{ date: '2026-12-09', size: '14,000' }], ...over
+  };
+}
+
+test('TRADE_RULES mirrors the backend', () => {
+  assert.deepEqual(TRADE_RULES.status, ['open', 'closed']);
+  assert.deepEqual(TRADE_RULES.rule_break, ['No', 'Yes', 'Yes and No']);
+  assert.deepEqual(TRADE_RULES.grade, ['', 'green', 'yellow', 'red']);
+  assert.equal(TRADE_RULES.sizesMax, 50);
+  assert.equal(TRADE_RULES.feelingMax, 5000);
+});
+
+test('emptyForm defaults and keep', () => {
+  const f = emptyForm('2026-12-09');
+  assert.equal(f.isNew, true);
+  assert.equal(f.status, 'closed');
+  assert.equal(f.market, 'Crypto');
+  assert.equal(f.rule_break, 'No');
+  assert.equal(f.type, 'LONG');
+  assert.deepEqual(f.sizes, [{ date: '2026-12-09', size: '' }]);
+  const k = emptyForm('2026-12-09', { market: 'Forex', instrument: 'EURUSD', date_opened: '2026-12-01' });
+  assert.equal(k.market, 'Forex');
+  assert.equal(k.instrument, 'EURUSD');
+  assert.equal(k.date_opened, '2026-12-01');
+  assert.equal(k.date_sold, '2026-12-01');
+  assert.deepEqual(k.sizes, [{ date: '2026-12-01', size: '' }]);
+  assert.notEqual(emptyForm('2026-12-09').id, emptyForm('2026-12-09').id);
+});
+
+test('validateTrade accepts a good form and an open form without exit', () => {
+  assert.deepEqual(validateTrade(validForm()), {});
+  assert.deepEqual(validateTrade(validForm({ status: 'open', exit_price: '', profit_loss: '', date_sold: '' })), {});
+  assert.deepEqual(validateTrade(validForm({ profit_loss: '−684.07' })), {});
+});
+
+test('validateTrade field errors', () => {
+  assert.ok(validateTrade(validForm({ entry_price: '' })).entry_price);
+  assert.ok(validateTrade(validForm({ entry_price: '0' })).entry_price);
+  assert.ok(validateTrade(validForm({ exit_price: '' })).exit_price);
+  assert.ok(validateTrade(validForm({ profit_loss: '' })).profit_loss);
+  assert.ok(validateTrade(validForm({ instrument: '  ' })).instrument);
+  assert.ok(validateTrade(validForm({ strategy: '' })).strategy);
+  assert.ok(validateTrade(validForm({ total_vol: '-1' })).total_vol);
+  assert.deepEqual(validateTrade(validForm({ total_vol: '' })), {});
+  assert.ok(validateTrade(validForm({ date_opened: '2026-02-30' })).date_opened);
+  assert.ok(validateTrade(validForm({ grade: 'blue' })).grade);
+  assert.ok(validateTrade(validForm({ grade_note: 'x'.repeat(501) })).grade_note);
+  assert.ok(validateTrade(validForm({ feeling_during: 'x'.repeat(5001) })).feeling_during);
+});
+
+test('validateTrade sizes', () => {
+  const e = validateTrade(validForm({ sizes: [{ date: '2026-12-09', size: '14,000' }, { date: '2026-12-09', size: '0' }] }));
+  assert.ok(e.sizes);
+  assert.ok(e['sizes.1']);
+  assert.equal(e['sizes.0'], undefined);
+  assert.ok(validateTrade(validForm({ sizes: [] })).sizes);
+  // size dated before the position opened
+  assert.ok(validateTrade(validForm({ sizes: [{ date: '2026-12-08', size: '5' }] })).sizes);
+});
+
+test('validateTrade date_sold before date_opened (Review Focus 5)', () => {
+  const e = validateTrade(validForm({ date_opened: '2026-12-09', date_sold: '2026-12-08', sizes: [{ date: '2026-12-09', size: '1' }] }));
+  assert.ok(e.date_sold);
+  assert.ok(validateTrade(validForm({ date_sold: '' })).date_sold);
+});
+
+test('toPayload', () => {
+  const p = toPayload(validForm({
+    instrument: ' BTC ', total_vol: '',
+    sizes: [{ date: '2026-12-09', size: '14,000' }, { date: '2026-12-09', size: '1' }]
+  }));
+  assert.equal(p.sizes[0].size, 14000);
+  assert.deepEqual(p.sizes.map((s) => s.seq), [1, 2]);
+  assert.equal(p.instrument, 'BTC');
+  assert.equal(p.total_vol, '');
+  assert.equal(p.entry_price, 55524);
+  assert.equal('isNew' in p, false);
+  assert.equal('total_size' in p, false);
+  assert.equal('size_count' in p, false);
+  const o = toPayload(validForm({ status: 'open' }));
+  assert.equal(o.exit_price, '');
+  assert.equal(o.profit_loss, '');
+  assert.equal(o.date_sold, '');
+  assert.equal(toPayload(validForm({ profit_loss: '−684.07' })).profit_loss, -684.07);
+});
+
+const stored = {
+  id: 't1', status: 'closed', date_opened: '2026-12-01', date_sold: '2026-12-05', market: 'Crypto', instrument: 'BTC',
+  type: 'SHORT', total_vol: 0.25, strategy: 'Breakout', rule_break: 'Yes', entry_price: 55524.5, exit_price: 54000,
+  profit_loss: -684.07, feeling_before: 'a', feeling_during: '', feeling_after: 'c', grade: 'red', grade_note: 'n',
+  total_size: 15000, size_count: 2, created_at: '2026-12-01T01:00:00Z', updated_at: '2026-12-05T01:00:00Z', source: 'app'
+};
+const storedSizes = [
+  { trade_id: 't1', seq: 2, date: '2026-12-03', size: 1000 },
+  { trade_id: 't1', seq: 1, date: '2026-12-01', size: 14000 }
+];
+
+test('fromTrade formats and round-trips', () => {
+  const f = fromTrade(stored, storedSizes);
+  assert.equal(f.isNew, false);
+  assert.equal(f.base_updated_at, stored.updated_at);
+  assert.equal(f.entry_price, '55,524.50');
+  assert.equal(f.total_vol, '0.2500');
+  assert.equal(f.profit_loss, '−684.07');
+  assert.deepEqual(f.sizes, [{ date: '2026-12-01', size: '14,000' }, { date: '2026-12-03', size: '1,000' }]);
+  assert.deepEqual(validateTrade(f), {});
+  const p = toPayload(f);
+  assert.equal(p.base_updated_at, stored.updated_at);
+  assert.deepEqual(p.sizes, [
+    { seq: 1, date: '2026-12-01', size: 14000 }, { seq: 2, date: '2026-12-03', size: 1000 }
+  ]);
+  for (const k of ['id', 'status', 'date_opened', 'date_sold', 'market', 'instrument', 'type', 'total_vol', 'strategy',
+    'rule_break', 'entry_price', 'exit_price', 'profit_loss', 'feeling_before', 'feeling_during', 'feeling_after', 'grade', 'grade_note']) {
+    assert.equal(p[k], stored[k], k);
+  }
+});
+
+test('fromTrade handles open trade with empty cells', () => {
+  const f = fromTrade({ ...stored, status: 'open', date_sold: '', exit_price: '', profit_loss: '', total_vol: '', updated_at: undefined }, storedSizes);
+  assert.equal(f.status, 'open');
+  assert.equal(f.exit_price, '');
+  assert.equal(f.total_vol, '');
+  assert.equal(f.base_updated_at, '');
+});
+
+test('openPositions', () => {
+  const data = { trades: [
+    { id: 'b', status: 'open', date_opened: '2026-12-05' },
+    { id: 'a', status: 'open', date_opened: '2026-12-01' },
+    { id: 'c', status: 'closed', date_opened: '2026-11-01', date_sold: '2026-12-02' }
+  ] };
+  const r = openPositions(data, '2026-12-09');
+  assert.deepEqual(r.map((x) => x.trade.id), ['a', 'b']);
+  assert.equal(r[0].daysHeld, 9);
+  assert.deepEqual(openPositions({}, '2026-12-09'), []);
+});
+
+test('closedOn', () => {
+  const data = { trades: [
+    { id: 'old', status: 'closed', date_sold: '2026-12-09', created_at: '2026-12-09T01:00:00Z' },
+    { id: 'new', status: 'closed', date_sold: '2026-12-09', created_at: '2026-12-09T05:00:00Z' },
+    { id: 'queued', status: 'closed', date_sold: '2026-12-09' },
+    { id: 'other', status: 'closed', date_sold: '2026-12-08', created_at: '2026-12-08T01:00:00Z' },
+    { id: 'open', status: 'open', date_sold: '' }
+  ] };
+  assert.deepEqual(closedOn(data, '2026-12-09').map((t) => t.id), ['queued', 'new', 'old']);
+  assert.deepEqual(closedOn({}, '2026-12-09'), []);
+});
