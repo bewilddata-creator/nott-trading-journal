@@ -1,4 +1,4 @@
-var BACKEND_VERSION = 'p2-1';
+var BACKEND_VERSION = 'p2-2';
 var TZ = 'Asia/Bangkok';
 var TRADING_DAY_START_HOUR = 7;
 var SESSION_DAYS = 30;

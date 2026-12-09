@@ -96,7 +96,7 @@ function sheetsParse(v) {
   return v;
 }
 
-function makeSpreadsheet(sheets, ctxRef) {
+function makeSpreadsheet(sheets, ctxRef, toasts) {
   const ss = { readCount: 0, writeCount: 0, lastWrite: null, tabs: {} };
   // Dates cross into the vm context as context Dates so `instanceof Date` works there.
   const intoCtx = (v) => (v instanceof Date ? new ctxRef.ctx.Date(v.getTime()) : v);
@@ -132,6 +132,7 @@ function makeSpreadsheet(sheets, ctxRef) {
     };
   }
   ss.getSheetByName = (name) => ss[name] && name in ss.tabs ? ss[name] : null;
+  ss.toast = (message, title) => { toasts.push([message, title]); };
   ss.getActiveSpreadsheet = () => ss;
   return ss;
 }
@@ -142,7 +143,9 @@ function defaultFetch() {
 
 export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch = defaultFetch } = {}) {
   const ctxRef = {};
-  const ss = makeSpreadsheet(sheets, ctxRef);
+  const menus = [];
+  const toasts = [];
+  const ss = makeSpreadsheet(sheets, ctxRef, toasts);
   const propsFake = makeProps(props);
   const cache = makeCache();
   const logs = [];
@@ -172,7 +175,19 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
       })
     },
     UrlFetchApp: { fetch: (...a) => fetch(...a) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ss,
+      getUi: () => ({
+        createMenu: (title) => {
+          const menu = { title, items: [] };
+          const chain = {
+            addItem: (caption, fn) => { menu.items.push([caption, fn]); return chain; },
+            addToUi: () => { menus.push(menu); }
+          };
+          return chain;
+        }
+      })
+    },
     ContentService: {
       MimeType: { JSON: 'JSON' },
       createTextOutput: (text) => ({
@@ -194,6 +209,8 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
     props: propsFake,
     cache,
     lock,
+    menus,
+    toasts,
     logs,
     call: (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).getContent()),
     get: () => JSON.parse(ctx.doGet().getContent())
