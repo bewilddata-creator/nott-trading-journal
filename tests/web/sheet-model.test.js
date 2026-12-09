@@ -49,6 +49,11 @@ test('period all', () => {
 test('period range inclusive', () => {
   assert.deepEqual(ids(PD, { period: 'range', from: '2026-11-05', to: '2026-12-05' }), ['dec', 'nov']);
 });
+test('range with a blank or invalid date_sold excludes the trade when a bound is set', () => {
+  const D = { trades: [...PD.trades, T({ id: 'blank', date_sold: '' }), T({ id: 'junk', date_sold: 'junk' })] };
+  assert.deepEqual(ids(D, { period: 'range', from: '2026-11-06' }), ['dec']);
+  assert.deepEqual(ids(D, { period: 'range', to: '2026-11-05' }), ['nov', 'old']);
+});
 test('range with only from / only to / neither', () => {
   assert.deepEqual(ids(PD, { period: 'range', from: '2026-11-06' }), ['dec']);
   assert.deepEqual(ids(PD, { period: 'range', to: '2026-11-05' }), ['nov', 'old']);

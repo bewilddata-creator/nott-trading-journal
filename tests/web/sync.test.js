@@ -36,6 +36,8 @@ function setup(handlers = {}, opts = {}) {
     onData: (d) => data.push(d),
     onStatus: (s) => statuses.push(s),
     onRejected: (item, code) => rejected.push({ item, code }),
+    setTimer: () => 0,
+    clearTimer: () => {},
     ...opts,
   });
   return { store, calls, sync, data, statuses, rejected };
@@ -587,6 +589,22 @@ test('no retry is scheduled once the session is inactive', async () => {
   );
   await sync.save('trade.save', trade('t1'));
   assert.equal(ft.pending().length, 0);
+});
+
+test('a pending retry does nothing once the session goes inactive', async () => {
+  const ft = fakeTimers();
+  let active = true;
+  const { sync, calls, store } = setup(
+    { 'trade.save': fail('network') },
+    { setTimer: ft.setTimer, clearTimer: ft.clearTimer, isActive: () => active },
+  );
+  await sync.save('trade.save', trade('t1'));
+  assert.equal(ft.pending().length, 1);
+  assert.equal(saves(calls).length, 1);
+  active = false;
+  await ft.fire();
+  assert.equal(saves(calls).length, 1);
+  assert.equal(store.queue().length, 1);
 });
 
 test('a success resets the backoff', async () => {

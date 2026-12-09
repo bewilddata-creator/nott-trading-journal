@@ -224,7 +224,7 @@ button.danger { color: var(--pnl-negative); }
 .sheet-table th, .sheet-table td { padding: 6px 10px; border-bottom: 1px solid var(--outline); text-align: left; vertical-align: top; background: var(--surface); }
 .sheet-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-subtle); font: 500 11px/16px var(--mono); letter-spacing: .4px; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
 .sheet-table th:nth-child(-n+3), .sheet-table td:nth-child(-n+3) { box-sizing: border-box; overflow: hidden; }
-.sheet-table th:nth-child(1), .sheet-table td:nth-child(1) { width: 150px; min-width: 150px; max-width: 150px; }
+.sheet-table th:nth-child(1), .sheet-table td:nth-child(1) { width: 150px; min-width: 150px; max-width: 150px; overflow-wrap: anywhere; }
 .sheet-table th:nth-child(2), .sheet-table td:nth-child(2) { width: 120px; min-width: 120px; max-width: 120px; }
 .sheet-table th:nth-child(3), .sheet-table td:nth-child(3) { width: 70px; min-width: 70px; max-width: 70px; }
 .sheet-table th:first-child, .sheet-table td:first-child { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--outline); }

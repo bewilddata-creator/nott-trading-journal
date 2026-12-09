@@ -110,7 +110,11 @@ export function sheetRows(data, { period = 'year', year, month = '', from = '', 
   const open = trades.filter((t) => t.status === 'open' && passes(t)).sort(compare('date_opened'));
   const inPeriod = (d) => {
     if (period === 'all') return true;
-    if (period === 'range') return !periodInvalid({ period, from, to }) && (!from || d >= from) && (!to || d <= to);
+    if (period === 'range') {
+      if (periodInvalid({ period, from, to })) return false;
+      if (!from && !to) return true;
+      return validYmd(d) && (!from || d >= from) && (!to || d <= to);
+    }
     if (yearOf(d) !== y) return false;
     return period !== 'month' || Number(d.slice(5, 7)) === m;
   };
