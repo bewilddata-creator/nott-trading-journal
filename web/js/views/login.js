@@ -1,0 +1,54 @@
+function line(className, text) {
+  const p = document.createElement('p');
+  p.className = className;
+  p.textContent = text;
+  return p;
+}
+
+function whenGisReady(callback, tries = 100) {
+  const gis = window.google?.accounts?.id;
+  if (gis) return callback(gis);
+  if (tries > 0) setTimeout(() => whenGisReady(callback, tries - 1), 100);
+  else callback(null);
+}
+
+// message: 'not_allowed' | 'failed' | null. onSignOut re-renders login without a message.
+export function renderLogin(root, { clientId, onIdToken, message = null, onSignOut = () => {} }) {
+  const tile = document.createElement('section');
+  tile.className = 'tile login';
+  const h = document.createElement('h2');
+  h.textContent = 'Trading Journal';
+  tile.append(h);
+
+  if (message === 'not_allowed') {
+    tile.append(line('error', 'This account does not have access'));
+    const out = document.createElement('button');
+    out.type = 'button';
+    out.className = 'link';
+    out.textContent = 'Sign out';
+    out.onclick = () => {
+      window.google?.accounts?.id?.disableAutoSelect?.();
+      onSignOut();
+    };
+    tile.append(out);
+  } else if (message) {
+    tile.append(line('error', 'Sign-in failed, try again'));
+  }
+
+  const slot = document.createElement('div');
+  slot.className = 'gsi-slot';
+  if (!clientId) {
+    tile.append(line('error', 'OAuth client ID not set'));
+  } else if (message !== 'not_allowed') {
+    tile.append(line('hint', 'Sign in with the Google account that owns this journal.'), slot);
+    whenGisReady((gis) => {
+      if (!gis) {
+        slot.replaceChildren(line('error', 'Could not load Google sign-in'));
+        return;
+      }
+      gis.initialize({ client_id: clientId, callback: (res) => onIdToken(res.credential) });
+      gis.renderButton(slot, { theme: 'filled_black', size: 'large', text: 'signin_with' });
+    });
+  }
+  root.replaceChildren(tile);
+}

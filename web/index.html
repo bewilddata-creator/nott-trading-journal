@@ -3,38 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Trading Journal — connection check</title>
+  <title>Trading Journal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <main>
-    <header>
-      <span class="dot" aria-hidden="true"></span>
-      <h1>Trading Journal</h1>
-      <span class="tag">// connection check</span>
-    </header>
-
-    <section class="tile">
-      <p class="lead">Checks every link: this page on GitHub Pages, the Apps Script web app, and the Google Sheet.</p>
-      <div class="buttons">
-        <button id="btn-read" class="primary">Run read check</button>
-        <button id="btn-write">Run write check</button>
-      </div>
-      <p class="hint">The write check saves the current time to <code>Config › last_ping</code> in the Sheet.</p>
-    </section>
-
-    <section class="tile">
-      <h2>Results</h2>
-      <ul id="results" class="results"></ul>
-    </section>
-
-    <section class="tile">
-      <h2>Raw response</h2>
-      <pre id="raw">–</pre>
-    </section>
-  </main>
-  <script type="module" src="app.js"></script>
+  <div id="app"></div>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

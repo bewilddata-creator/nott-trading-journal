@@ -1,0 +1,17 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseRoute, ROUTES } from '../../web/js/router.js';
+
+test('ROUTES lists the five pages in nav order', () => {
+  assert.deepEqual(ROUTES, ['dashboard', 'calendar', 'trades', 'fees', 'sheet']);
+});
+
+test('parseRoute maps hashes to page and id', () => {
+  const dash = { page: 'dashboard', id: null };
+  assert.deepEqual(parseRoute(''), dash);
+  assert.deepEqual(parseRoute('#/'), dash);
+  assert.deepEqual(parseRoute('#/nope'), dash);
+  assert.deepEqual(parseRoute('#/sheet'), { page: 'sheet', id: null });
+  assert.deepEqual(parseRoute('#/trades/abc'), { page: 'trades', id: 'abc' });
+  assert.deepEqual(parseRoute('#/fees/x1'), { page: 'fees', id: 'x1' });
+});
