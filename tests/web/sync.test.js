@@ -217,3 +217,38 @@ test('a save made right after awaiting the post-flush refresh is sent', async ()
   assert.equal(store.queue().length, 0);
   assert.deepEqual(sync.status(), { state: 'saved', pending: 0 });
 });
+
+test('a bootstrap result arriving after the session ended is discarded', async () => {
+  const g = gate();
+  let active = true;
+  const store = createStore(fakeStorage());
+  const data = [];
+  const sync = createSync({
+    api: { call: async () => g.promise },
+    store,
+    onData: (d) => data.push(d),
+    isActive: () => active,
+  });
+  const p = sync.refresh();
+  active = false;
+  g.release(baseData({ version: 5 }));
+  await p;
+  assert.equal(store.loadCache(), null);
+  assert.equal(data.length, 0);
+});
+
+test('flush stops quietly and keeps queued items once the session ended', async () => {
+  let active = true;
+  const store = createStore(fakeStorage());
+  const calls = [];
+  const sync = createSync({
+    api: { call: async (action) => { calls.push(action); active = false; return {}; } },
+    store,
+    isActive: () => active,
+  });
+  store.enqueue({ action: 'trade.save', payload: trade('A') });
+  store.enqueue({ action: 'trade.save', payload: trade('B') });
+  await sync.flush();
+  assert.deepEqual(calls, ['trade.save']);
+  assert.equal(store.queue().length, 1);
+});

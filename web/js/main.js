@@ -28,6 +28,7 @@ const api = createApi({
   url: pickWebAppUrl(location.hostname, WEB_APP_URLS),
   getToken: () => session.getToken(),
   onUnauthorized: () => {
+    if (!main) return; // login page already showing
     session.clear();
     showLogin();
   },
@@ -36,8 +37,10 @@ const api = createApi({
 const sync = createSync({
   api,
   store,
+  isActive: () => main !== null && session.isValid(Date.now()),
   onData: (d) => {
     data = d;
+    renderRoute();
   },
   onStatus: setStatus,
   onRejected: () => {},
@@ -48,6 +51,12 @@ function renderRoute() {
   const { page, id } = parseRoute(location.hash);
   setActiveNav(page);
   renderPlaceholder(main, { ...PAGES[page], id });
+  if (data == null) {
+    const loading = document.createElement('p');
+    loading.className = 'hint';
+    loading.textContent = 'Loading…';
+    main.append(loading);
+  }
 }
 
 function showLogin(message = null) {
@@ -73,6 +82,7 @@ function signOut() {
   session.clear();
   store.clearCache();
   data = null;
+  main = null;
   window.google?.accounts?.id?.disableAutoSelect?.();
   showLogin();
 }
@@ -87,12 +97,6 @@ function boot() {
   data = store.applyQueue(store.loadCache());
   setStatus(sync.status());
   renderRoute();
-  if (!data) {
-    const loading = document.createElement('p');
-    loading.className = 'hint';
-    loading.textContent = 'Loading…';
-    main.append(loading);
-  }
   if (store.queue().length) sync.flush();
   else sync.refresh();
 }

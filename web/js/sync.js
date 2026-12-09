@@ -3,7 +3,7 @@
 const REJECTED = new Set(['invalid', 'conflict', 'has_fees']);
 const noop = () => {};
 
-export function createSync({ api, store, onData = noop, onStatus = noop, onRejected = noop }) {
+export function createSync({ api, store, onData = noop, onStatus = noop, onRejected = noop, isActive = () => true }) {
   let state = 'saved';
   let flushing = null;
   let running = false;
@@ -33,6 +33,8 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
       try {
         const cached = store.loadCache();
         const result = await api.call('bootstrap', cached ? { since: cached.version } : {});
+        // The session may have ended while the request was in flight.
+        if (!isActive()) return;
         if (result && result.unchanged) return;
         if (cached && result && result.version < cached.version) return;
         store.saveCache(result);
@@ -51,6 +53,7 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
   async function run() {
     try {
       for (;;) {
+        if (!isActive()) return;
         const [item] = store.queue();
         if (!item) {
           setState('saved');
@@ -66,6 +69,7 @@ export function createSync({ api, store, onData = noop, onStatus = noop, onRejec
         try {
           await api.call(item.action, item.payload);
           store.dequeue(item.id);
+          if (!isActive()) return;
         } catch (err) {
           if (REJECTED.has(err?.code)) {
             store.dequeue(item.id);
