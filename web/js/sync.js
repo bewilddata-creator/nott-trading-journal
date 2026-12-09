@@ -126,7 +126,7 @@ export function createSync({
         } catch (err) {
           if (REJECTED.has(err?.code)) {
             store.dequeue(item.id);
-            onRejected(item, err.code);
+            onRejected(item, err.code, err.field);
             showData(readCache());
             continue;
           }

@@ -5,6 +5,11 @@ function line(className, text) {
   return p;
 }
 
+// Google sign-in is initialised once per page load; later renders only draw the button,
+// and the callback always goes to the onIdToken of the latest render.
+let initialized = false;
+let currentHandler = () => {};
+
 function whenGisReady(callback, tries = 100) {
   const gis = window.google?.accounts?.id;
   if (gis) return callback(gis);
@@ -40,13 +45,17 @@ export function renderLogin(root, { clientId, onIdToken, message = null, onSignO
   if (!clientId) {
     tile.append(line('error', 'OAuth client ID not set'));
   } else if (message !== 'not_allowed') {
+    currentHandler = onIdToken;
     tile.append(line('hint', 'Sign in with the Google account that owns this journal.'), slot);
     whenGisReady((gis) => {
       if (!gis) {
         slot.replaceChildren(line('error', 'Could not load Google sign-in'));
         return;
       }
-      gis.initialize({ client_id: clientId, callback: (res) => onIdToken(res.credential) });
+      if (!initialized) {
+        gis.initialize({ client_id: clientId, callback: (res) => currentHandler(res.credential) });
+        initialized = true;
+      }
       gis.renderButton(slot, { theme: 'filled_black', size: 'large', text: 'signin_with' });
     });
   }

@@ -1,0 +1,275 @@
+// Trade logging page: the trade form (left) and the side panel (right).
+// The form is built once per route visit; later data only refreshes the panel and the
+// list-backed selects, so nothing the user is typing is ever rebuilt underneath them.
+import { emptyForm, fromTrade, validateTrade, toPayload, sizeSummary } from '../trades/model.js';
+import { showNotice, clearNotice } from '../ui/notice.js';
+import { el } from '../ui/dom.js';
+import { renderTradesPanel } from './trades-panel.js';
+import { mountForm, refreshSelects, renderSizes } from './trade-form.js';
+
+const CONFLICT = 'This was changed on another device. Reload to see the latest.';
+const STORE_FAILED = 'This change could not be stored on this device. Try again.';
+const DRAFT_DELAY = 300;
+const SAVED_MS = 3000;
+
+let v = null; // the mounted view
+let flashNext = false; // show "Saved" on the next fresh render (after an edit is saved)
+let listening = false;
+
+export function renderTrades(root, opts) {
+  if (!listening) {
+    listening = true;
+    window.addEventListener('pagehide', flushDraft);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushDraft();
+    });
+  }
+  if (v && v.mode === 'form' && v.root === root && v.container.isConnected && v.id === opts.id) update(opts);
+  else fresh(root, opts);
+}
+
+// ---- drafts ----
+
+const draftKey = (id) => (id ? `trade:${id}` : 'trade:new');
+
+function writeDraft(view) {
+  if (!view || !view.draftPending) return;
+  clearTimeout(view.draftTimer);
+  view.draftPending = false;
+  try {
+    view.ctx.store.saveDraft(view.key, view.form);
+  } catch {
+    // A full storage quota must not break typing; the queue is what matters.
+  }
+}
+
+function flushDraft() {
+  writeDraft(v);
+}
+
+function scheduleDraft() {
+  const view = v;
+  view.draftPending = true;
+  clearTimeout(view.draftTimer);
+  view.draftTimer = setTimeout(() => writeDraft(view), DRAFT_DELAY);
+}
+
+function dropDraft() {
+  clearTimeout(v.draftTimer);
+  v.draftPending = false;
+  v.ctx.store.clearDraft(v.key);
+}
+
+const usableDraft = (d) => d && typeof d === 'object' && typeof d.id === 'string'
+  && Array.isArray(d.sizes) && d.sizes.length > 0 && d.sizes.every((s) => s && typeof s === 'object');
+
+function initialForm({ data, id, today, store }, trade) {
+  const key = draftKey(id);
+  const draft = store.loadDraft(key);
+  if (trade) {
+    const base = fromTrade(trade, (data.sizes || []).filter((s) => s.trade_id === id));
+    if (usableDraft(draft) && draft.id === id && draft.base_updated_at === base.base_updated_at) {
+      return { form: { ...base, ...draft, isNew: false }, restored: true };
+    }
+    if (draft) store.clearDraft(key);
+    return { form: base, restored: false };
+  }
+  if (usableDraft(draft) && !(data.trades || []).some((t) => t.id === draft.id)) {
+    return { form: { ...emptyForm(today), ...draft, isNew: true }, restored: true };
+  }
+  if (draft) store.clearDraft(key);
+  return { form: emptyForm(today), restored: false };
+}
+
+// ---- view lifecycle ----
+
+const hasQueued = (store, id) => store.queue().some((i) => i.payload && i.payload.id === id && /^trade\./.test(i.action));
+
+function teardown() {
+  flushDraft();
+  if (v && v.noticeToken) clearNotice(v.noticeToken);
+}
+
+function fresh(root, ctx) {
+  teardown();
+  const { data, id } = ctx;
+  const trade = id ? (data.trades || []).find((t) => t.id === id) : null;
+  if (id && !trade) return renderNotFound(root);
+  const { form, restored } = initialForm(ctx, trade);
+  v = {
+    mode: 'form', root, id, ctx, key: draftKey(id), form, dirty: restored,
+    awaitingOwn: !!id && hasQueued(ctx.store, id), conflictFor: null, noticeToken: null,
+    container: el('div', { className: 'trades-page' }),
+    formHost: el('section', { className: 'tile trade-form' }),
+    panel: el('aside', { className: 'trades-panel' }),
+    changed, touch, renderErrors, enqueue, scheduleDraft, onSave, onCancel, onDelete,
+  };
+  v.container.append(v.formHost, v.panel);
+  mountForm(v);
+  renderPanel();
+  root.replaceChildren(v.container);
+  if (flashNext) {
+    flashNext = false;
+    flashSaved();
+  }
+}
+
+function renderNotFound(root) {
+  teardown();
+  v = { mode: 'missing', root };
+  const tile = el('section', { className: 'tile' });
+  tile.append(
+    el('h2', {}, 'Trade logging'),
+    el('p', {}, 'Trade not found'),
+    el('a', { href: '#/trades' }, 'Back to Trade logging'),
+  );
+  root.replaceChildren(tile);
+}
+
+function reloadFromStored() {
+  dropDraft();
+  if (v.noticeToken) clearNotice(v.noticeToken);
+  v.noticeToken = null;
+  fresh(v.root, v.ctx);
+}
+
+// Later data for the same route visit: panel and selects only, plus edit-conflict checks.
+function update(ctx) {
+  v.ctx = ctx;
+  const { data, store, id } = ctx;
+  if (id) {
+    const queued = hasQueued(store, id);
+    const trade = (data.trades || []).find((t) => t.id === id);
+    if (!trade) {
+      if (!queued) {
+        dropDraft();
+        return renderNotFound(v.root);
+      }
+    } else if (queued) {
+      v.awaitingOwn = true;
+    } else {
+      const stored = trade.updated_at || '';
+      if (stored !== v.form.base_updated_at) {
+        if (!v.dirty) return reloadFromStored(); // nothing typed yet: just show the latest
+        if (v.awaitingOwn) {
+          // Our own queued save reached the server: build on its version.
+          v.form.base_updated_at = stored;
+          scheduleDraft();
+        } else if (v.conflictFor !== stored) {
+          v.conflictFor = stored;
+          v.noticeToken = showNotice(CONFLICT, { actionLabel: 'Reload', onAction: reloadFromStored });
+        }
+      }
+      v.awaitingOwn = false;
+    }
+  }
+  refreshSelects(v);
+  renderPanel();
+}
+
+function renderPanel() {
+  const f = v.form;
+  const date = f.status === 'closed' && /^\d{4}-\d{2}-\d{2}$/.test(f.date_sold) ? f.date_sold : v.ctx.today;
+  renderTradesPanel(v.panel, { data: v.ctx.data, today: v.ctx.today, date, navigate: v.ctx.navigate });
+}
+
+// Queue a write; false (with a notice) if the device could not store it.
+function enqueue(action, payload) {
+  const { store, save } = v.ctx;
+  const before = store.queue().length;
+  save(action, payload).catch(() => {});
+  if (store.queue().length > before) return true;
+  showNotice(STORE_FAILED);
+  return false;
+}
+
+// ---- changes and errors ----
+
+function changed(key) {
+  v.dirty = true;
+  scheduleDraft();
+  if (key === 'date_opened') followOpenDate();
+  if (String(key).startsWith('sizes')) v.sizeSummary.textContent = sizeSummary(v.form.sizes);
+  renderErrors();
+  if (key === 'date_sold' || key === 'status') renderPanel();
+}
+
+// The first entry follows the open date while it still matches the previous one.
+function followOpenDate() {
+  const first = v.form.sizes[0];
+  if (first && first.date === v.lastOpenDate) {
+    first.date = v.form.date_opened;
+    renderSizes(v);
+  }
+  v.lastOpenDate = v.form.date_opened;
+}
+
+function touch(key) {
+  v.touched.add(String(key).startsWith('sizes') ? 'sizes' : key);
+  renderErrors();
+}
+
+function renderErrors() {
+  const errs = validateTrade(v.form);
+  const rowErr = Object.keys(errs).some((k) => k.startsWith('sizes.'));
+  for (const [k, p] of Object.entries(v.errEls)) {
+    const group = k.startsWith('sizes') ? 'sizes' : k;
+    let msg = errs[k] || '';
+    if (k === 'sizes' && rowErr) msg = ''; // shown on the row itself
+    p.textContent = v.showAll || v.touched.has(group) ? msg : '';
+    v.focusEls[k]?.setAttribute('aria-invalid', String(!!p.textContent));
+  }
+  return errs;
+}
+
+function flashSaved() {
+  clearTimeout(v.savedTimer);
+  const target = v.savedEl;
+  target.textContent = 'Saved';
+  v.savedTimer = setTimeout(() => { target.textContent = ''; }, SAVED_MS);
+}
+
+// ---- buttons ----
+
+function onSave() {
+  v.showAll = true;
+  const errs = renderErrors();
+  if (Object.keys(errs).length) {
+    // First visible error in page order (size rows are rebuilt, so map order is not page order).
+    const first = [...v.formHost.querySelectorAll('.field-error')].find((p) => p.textContent);
+    (v.focusEls[first?.dataset.key] || v.focusEls[Object.keys(errs)[0]])?.focus();
+    return;
+  }
+  const f = v.form;
+  if (!enqueue('trade.save', toPayload(f))) return;
+  dropDraft();
+  if (f.isNew) {
+    v.form = emptyForm(v.ctx.today, { market: f.market, instrument: f.instrument, date_opened: f.date_opened });
+    v.dirty = false;
+    mountForm(v);
+    renderPanel();
+    flashSaved();
+  } else {
+    flashNext = true;
+    v.ctx.navigate('#/trades');
+  }
+}
+
+function onCancel() {
+  dropDraft();
+  if (v.form.isNew) {
+    v.form = emptyForm(v.ctx.today);
+    v.dirty = false;
+    mountForm(v);
+    renderPanel();
+  } else {
+    v.ctx.navigate('#/trades');
+  }
+}
+
+function onDelete() {
+  if (!confirm('Delete this trade?')) return;
+  if (!enqueue('trade.delete', { id: v.form.id, base_updated_at: v.form.base_updated_at })) return;
+  dropDraft();
+  v.ctx.navigate('#/trades');
+}

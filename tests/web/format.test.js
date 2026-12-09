@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatNumber, formatSigned, parseNumber, pasteResult, reformatTyping } from '../../web/js/format.js';
+import { formatNumber, formatSigned, padDecimals, parseNumber, pasteResult, reformatTyping } from '../../web/js/format.js';
 
 test('formatNumber groups and fixes decimals', () => {
   assert.equal(formatNumber(55524, 2), '55,524.00');
@@ -98,4 +98,28 @@ test('deleting a digit (not a comma) is unaffected by prevText', () => {
   assert.deepEqual(
     reformatTyping('1,00', 4, { decimals: 2, inputType: 'deleteContentBackward', prevText: '1,000' }),
     { text: '100', caret: 3 });
+});
+
+test('padDecimals pads but never rounds or truncates (ruling R3)', () => {
+  assert.equal(padDecimals('55524', 2), '55,524.00');
+  assert.equal(padDecimals('55,524.5', 2), '55,524.50');
+  assert.equal(padDecimals('0.000012345', 2), '0.000012345');
+  assert.equal(padDecimals('123456789.1234567891', 2), '123,456,789.1234567891');
+  assert.equal(padDecimals('0.25', 4), '0.2500');
+  assert.equal(padDecimals('14,000', 0), '14,000');
+  assert.equal(padDecimals('14000.5', 0), '14,000.5');
+  assert.equal(padDecimals('14000.', 0), '14,000');
+  assert.equal(padDecimals('5.', 2), '5.00');
+  assert.equal(padDecimals('.5', 2), '0.50');
+  assert.equal(padDecimals('007', 2), '7.00');
+  assert.equal(padDecimals('-684.07', 2), '-684.07');
+  assert.equal(padDecimals('−684.1', 2), '-684.10');
+  assert.equal(padDecimals('-0', 2), '0.00');
+  assert.equal(padDecimals(' 12 ', 2), '12.00');
+});
+
+test('padDecimals leaves invalid text alone', () => {
+  for (const t of ['', '-', '14 000', '$1,000', '1,2,3', '1.2.3', 'abc']) {
+    assert.equal(padDecimals(t, 2), null, t);
+  }
 });

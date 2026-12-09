@@ -7,6 +7,9 @@ import { parseRoute } from './router.js';
 import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
 import { renderLogin } from './views/login.js';
 import { renderPlaceholder } from './views/placeholder.js';
+import { renderTrades } from './views/trades.js';
+import { showNotice, clearNotice } from './ui/notice.js';
+import { tradingDate } from './dates.js';
 
 const root = document.getElementById('app');
 const session = createSession();
@@ -23,6 +26,14 @@ const PAGES = {
 // Latest data, kept in memory so later plans render without a request.
 let data = null;
 let main = null;
+// The first load failed and there is no cached copy to show.
+let loadFailed = false;
+
+const NOTICES = {
+  conflict: 'This was changed on another device. Reload to see the latest.',
+  has_fees: 'This trade has fee entries. Delete them or move them to another position first.',
+  invalid: (field) => `A change could not be saved (${field || 'unknown field'}).`,
+};
 
 const webAppUrl = pickWebAppUrl(location.hostname, WEB_APP_URLS);
 
@@ -43,23 +54,75 @@ const sync = createSync({
   isActive: () => main !== null, // expiry is handled by the server's unauthorized reply
   onData: (d) => {
     data = d;
+    loadFailed = false;
     renderRoute();
   },
   onStatus: setStatus,
-  onRejected: () => {},
+  onRejected: (item, code, field) => {
+    if (code === 'conflict') {
+      showNotice(NOTICES.conflict, {
+        actionLabel: 'Reload',
+        onAction: () => {
+          sync.refresh();
+          clearNotice();
+        },
+      });
+    } else if (code === 'has_fees') {
+      showNotice(NOTICES.has_fees);
+    } else {
+      showNotice(NOTICES.invalid(field));
+    }
+  },
+  onRefreshError: () => {
+    if (data != null || loadFailed) return;
+    loadFailed = true;
+    renderRoute();
+  },
 });
+
+const navigate = (hash) => {
+  location.hash = hash;
+};
+
+// "Loading…" until the first data arrives, or "Couldn't load your data — Retry".
+function loadLine() {
+  const p = document.createElement('p');
+  p.className = loadFailed ? 'error' : 'hint';
+  if (!loadFailed) {
+    p.textContent = 'Loading…';
+    return p;
+  }
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'link';
+  retry.textContent = 'Retry';
+  retry.onclick = () => {
+    loadFailed = false;
+    renderRoute();
+    sync.refresh();
+  };
+  p.append(document.createTextNode("Couldn't load your data — "), retry);
+  return p;
+}
 
 function renderRoute() {
   if (!main) return;
   const { page, id } = parseRoute(location.hash);
   setActiveNav(page);
-  renderPlaceholder(main, { ...PAGES[page], id });
   if (data == null) {
-    const loading = document.createElement('p');
-    loading.className = 'hint';
-    loading.textContent = 'Loading…';
-    main.append(loading);
+    const tile = document.createElement('section');
+    tile.className = 'tile';
+    const h = document.createElement('h2');
+    h.textContent = PAGES[page].title;
+    tile.append(h, loadLine());
+    main.replaceChildren(tile);
+    return;
   }
+  if (page === 'trades') {
+    renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate });
+    return;
+  }
+  renderPlaceholder(main, { ...PAGES[page], id });
 }
 
 function showLogin(message = null) {
@@ -86,6 +149,7 @@ function signOut() {
   store.clearCache();
   data = null;
   main = null;
+  loadFailed = false;
   window.google?.accounts?.id?.disableAutoSelect?.();
   showLogin();
 }
@@ -100,8 +164,14 @@ function boot() {
   data = store.applyQueue(sync.cached());
   setStatus(sync.status());
   renderRoute();
-  if (store.queue().length) sync.flush();
-  else sync.refresh();
+  if (store.queue().length) {
+    sync.flush();
+    // With nothing cached, a flush that fails offline never refreshes; ask anyway so the
+    // load error line can show.
+    if (data == null) sync.refresh();
+  } else {
+    sync.refresh();
+  }
 }
 
 window.addEventListener('hashchange', renderRoute);

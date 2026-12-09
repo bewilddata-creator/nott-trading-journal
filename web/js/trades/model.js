@@ -1,5 +1,5 @@
 import { formatNumber, parseNumber } from '../format.js';
-import { daysBetween } from '../dates.js';
+import { daysBetween, formatDateLong } from '../dates.js';
 
 // Same values as TRADE_RULES in backend/00_Config.gs.
 export const TRADE_RULES = {
@@ -152,4 +152,64 @@ export function closedOn(data, date) {
   const rows = ((data && data.trades) || []).filter((t) => t.status === 'closed' && t.date_sold === date);
   const key = (t) => t.created_at || '￿'; // queued rows (no created_at) sort first when descending
   return rows.sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
+}
+
+// Size row labels: 'First entry', 'Add 1', 'Add 2', …
+export function sizeLabel(i) {
+  return i === 0 ? 'First entry' : `Add ${i}`;
+}
+
+// Live summary under the size rows. Rows that are not valid numbers yet are left out of the total.
+export function sizeSummary(sizes) {
+  const rows = Array.isArray(sizes) ? sizes : [];
+  let total = 0;
+  for (const s of rows) {
+    const n = parseNumber(s && s.size);
+    if (finite(n)) total += n;
+  }
+  total = Math.round(total * 100) / 100;
+  const adds = Math.max(0, rows.length - 1);
+  const shown = formatNumber(total, Number.isInteger(total) ? 0 : 2);
+  return `Total ${shown} · ${adds} ${adds === 1 ? 'add' : 'adds'}`;
+}
+
+const same = (a, b) => str(a).trim().toLowerCase() === str(b).trim().toLowerCase();
+// Lists.active arrives as a boolean; tolerate a text TRUE from a hand-edited sheet.
+export function isActiveRow(r) {
+  return !!r && (r.active === true || String(r.active).toUpperCase() === 'TRUE');
+}
+
+// Values for a list-backed select: active rows of `list` sorted by sort (instruments filtered
+// to `parent`), plus `keep` (the form's current value) when it is not among them, so editing
+// a trade never silently changes an inactive or unknown value.
+export function listOptions(lists, list, { parent, keep = '' } = {}) {
+  const rows = (Array.isArray(lists) ? lists : [])
+    .filter((r) => r && r.list === list && isActiveRow(r) && str(r.value).trim() !== '')
+    .filter((r) => parent === undefined || str(r.parent) === parent)
+    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0));
+  const values = [];
+  for (const r of rows) if (!values.includes(str(r.value))) values.push(str(r.value));
+  if (str(keep) !== '' && !values.includes(str(keep))) values.push(str(keep));
+  return values;
+}
+
+// The existing row of `list` whose value matches case-insensitively (the backend dedupes that way).
+export function findListValue(lists, list, value) {
+  return (Array.isArray(lists) ? lists : []).find((r) => r && r.list === list && same(r.value, value)) || null;
+}
+
+// Whether an instrument is listed under the market (active or not); '' never needs clearing.
+export function instrumentBelongs(lists, instrument, market) {
+  if (str(instrument) === '') return true;
+  return (Array.isArray(lists) ? lists : [])
+    .some((r) => r && r.list === 'instrument' && str(r.value) === str(instrument) && str(r.parent) === str(market));
+}
+
+// 'SOL Short · opened 1 Dec · 9 days'. The year is shown only when it is not today's year.
+export function openLabel(trade, daysHeld, today) {
+  const type = str(trade.type) === 'SHORT' ? 'Short' : str(trade.type) === 'LONG' ? 'Long' : str(trade.type);
+  const long = formatDateLong(trade.date_opened);
+  const sameYear = str(trade.date_opened).slice(0, 4) === str(today).slice(0, 4);
+  const opened = sameYear ? long.replace(/ \d{4}$/, '') : long;
+  return `${str(trade.instrument)} ${type} · opened ${opened} · ${daysHeld} ${daysHeld === 1 ? 'day' : 'days'}`;
 }

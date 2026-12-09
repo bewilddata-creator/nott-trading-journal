@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn
+  TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn,
+  sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, openLabel, isActiveRow
 } from '../../web/js/trades/model.js';
 
 function validForm(over = {}) {
@@ -173,4 +174,67 @@ test('fromTrade to toPayload is exact for small price and fractional size', () =
   assert.equal(p.entry_price, 0.0000123);
   assert.equal(p.exit_price, 0.0000456);
   assert.deepEqual(p.sizes, [{ seq: 1, date: '2026-12-01', size: 0.5 }]);
+});
+
+test('sizeLabel', () => {
+  assert.equal(sizeLabel(0), 'First entry');
+  assert.equal(sizeLabel(1), 'Add 1');
+  assert.equal(sizeLabel(2), 'Add 2');
+});
+
+test('sizeSummary totals valid rows and counts adds', () => {
+  assert.equal(sizeSummary([{ size: '14,000' }]), 'Total 14,000 · 0 adds');
+  assert.equal(sizeSummary([{ size: '14,000' }, { size: '6,000' }]), 'Total 20,000 · 1 add');
+  assert.equal(sizeSummary([{ size: '0.1' }, { size: '0.2' }, { size: '' }]), 'Total 0.30 · 2 adds');
+  assert.equal(sizeSummary([{ size: '14 000' }, { size: '5' }]), 'Total 5 · 1 add');
+  assert.equal(sizeSummary([]), 'Total 0 · 0 adds');
+});
+
+const LISTS = [
+  { list: 'market', value: 'Stocks', parent: '', active: true, sort: 2 },
+  { list: 'market', value: 'Crypto', parent: '', active: true, sort: 1 },
+  { list: 'market', value: 'Forex', parent: '', active: false, sort: 3 },
+  { list: 'instrument', value: 'SOL', parent: 'Crypto', active: true, sort: 2 },
+  { list: 'instrument', value: 'BTC', parent: 'Crypto', active: true, sort: 1 },
+  { list: 'instrument', value: 'DOGE', parent: 'Crypto', active: false, sort: 3 },
+  { list: 'instrument', value: 'AAPL', parent: 'Stocks', active: true, sort: 1 },
+  { list: 'strategy', value: 'Breakout', parent: '', active: true, sort: 1 },
+];
+
+test('listOptions: active, sorted, filtered by parent, keeps the current value', () => {
+  assert.deepEqual(listOptions(LISTS, 'market'), ['Crypto', 'Stocks']);
+  assert.deepEqual(listOptions(LISTS, 'instrument', { parent: 'Crypto' }), ['BTC', 'SOL']);
+  assert.deepEqual(listOptions(LISTS, 'instrument', { parent: 'Stocks' }), ['AAPL']);
+  assert.deepEqual(listOptions(LISTS, 'instrument', { parent: 'Crypto', keep: 'DOGE' }), ['BTC', 'SOL', 'DOGE']);
+  assert.deepEqual(listOptions(LISTS, 'market', { keep: 'Forex' }), ['Crypto', 'Stocks', 'Forex']);
+  assert.deepEqual(listOptions(LISTS, 'market', { keep: 'Crypto' }), ['Crypto', 'Stocks']);
+  assert.deepEqual(listOptions(undefined, 'strategy', { keep: '' }), []);
+});
+
+test('findListValue matches case-insensitively, trimmed', () => {
+  assert.equal(findListValue(LISTS, 'instrument', ' btc ').value, 'BTC');
+  assert.equal(findListValue(LISTS, 'market', 'forex').active, false);
+  assert.equal(findListValue(LISTS, 'strategy', 'Scalp'), null);
+});
+
+test('instrumentBelongs', () => {
+  assert.equal(instrumentBelongs(LISTS, 'BTC', 'Crypto'), true);
+  assert.equal(instrumentBelongs(LISTS, 'DOGE', 'Crypto'), true);
+  assert.equal(instrumentBelongs(LISTS, 'BTC', 'Stocks'), false);
+  assert.equal(instrumentBelongs(LISTS, '', 'Stocks'), true);
+});
+
+test('openLabel', () => {
+  const t = { instrument: 'SOL', type: 'SHORT', date_opened: '2026-12-01' };
+  assert.equal(openLabel(t, 9, '2026-12-09'), 'SOL Short · opened 1 Dec · 9 days');
+  assert.equal(openLabel({ ...t, type: 'LONG' }, 1, '2026-12-01'), 'SOL Long · opened 1 Dec · 1 day');
+  assert.equal(openLabel({ ...t, date_opened: '2025-12-30' }, 345, '2026-12-09'), 'SOL Short · opened 30 Dec 2025 · 345 days');
+});
+
+test('isActiveRow', () => {
+  assert.equal(isActiveRow({ active: true }), true);
+  assert.equal(isActiveRow({ active: 'TRUE' }), true);
+  assert.equal(isActiveRow({ active: false }), false);
+  assert.equal(isActiveRow({ active: '' }), false);
+  assert.equal(isActiveRow(null), false);
 });

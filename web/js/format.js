@@ -107,3 +107,20 @@ export function pasteResult(raw, opts = {}) {
   }
   return { text: raw, ok: false };
 }
+
+// Blur formatting for inputs (ruling R3): pads the typed decimals up to `decimals` but never
+// rounds or drops any, working on the text so no float noise appears. Negatives use ASCII '-'.
+// Returns null for text that is not a valid number, so the caller can leave it untouched.
+export function padDecimals(text, decimals = 2) {
+  const v = parseNumber(text);
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  if (typeof text === 'number') text = String(text);
+  const t = String(text).trim().replace(/,/g, '');
+  const neg = t[0] === '-' || t[0] === MINUS;
+  const body = neg ? t.slice(1) : t;
+  let [i, f = ''] = body.split('.');
+  i = i.replace(/^0+(?=\d)/, '') || '0';
+  if (f.length < decimals) f = f.padEnd(decimals, '0');
+  const zero = /^0*$/.test(i + f);
+  return (neg && !zero ? '-' : '') + group(i) + (f ? '.' + f : '');
+}

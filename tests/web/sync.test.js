@@ -436,3 +436,13 @@ test('throwing onData, onStatus and onRefreshError never break save, flush or re
   assert.equal(store.loadCache().version, 4);
   assert.deepEqual(sync.status(), { state: 'saved', pending: 0 });
 });
+
+test('invalid rejections pass the field to onRejected', async () => {
+  const got = [];
+  const { sync } = setup(
+    { 'trade.save': () => { throw new ApiError('invalid', 'entry_price'); } },
+    { onRejected: (item, code, field) => got.push({ id: item.payload.id, code, field }) },
+  );
+  await sync.save('trade.save', trade('a'));
+  assert.deepEqual(got, [{ id: 'a', code: 'invalid', field: 'entry_price' }]);
+});
