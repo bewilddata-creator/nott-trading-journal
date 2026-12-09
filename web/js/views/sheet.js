@@ -179,12 +179,14 @@ function nameCell(r) {
   if (r.qty >= 2) {
     const open = openIds.has(r.id);
     const b = el('button', { type: 'button', className: 'fold' }, open ? '\u25be' : '\u25b8');
+    b.dataset.id = String(r.id);
     b.setAttribute('aria-expanded', String(open));
     b.setAttribute('aria-label', open ? 'Hide sizes' : 'Show sizes');
     b.onclick = () => {
       if (openIds.has(r.id)) openIds.delete(r.id);
       else openIds.add(r.id);
       refresh();
+      v.tbody.querySelector(`.fold[data-id="${CSS.escape(String(r.id))}"]`)?.focus();
     };
     td.append(b);
   }
