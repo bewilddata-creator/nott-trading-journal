@@ -53,7 +53,7 @@ function readConfig_() {
   var config = {};
   readTable_('Config').forEach(function (row) {
     var key = String(row.key).trim();
-    if (key) config[key] = String(row.value);
+    if (key) config[key] = row.value instanceof Date ? Utilities.formatDate(row.value, TZ, 'yyyy-MM-dd') : String(row.value);
   });
   return config;
 }

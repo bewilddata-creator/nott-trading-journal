@@ -137,6 +137,13 @@ test('an emoji across a chunk boundary survives the cache', () => {
   assert.equal(ctx.cacheGetJson_(1), json);
 });
 
+test('a Date config value is formatted as a trading-date string', () => {
+  const sheets = fixture();
+  sheets.Config.push(['go_live', new Date('2026-12-05T00:00:00+07:00')]);
+  const { boot } = setup(sheets);
+  assert.equal(boot().data.config.go_live, '2026-12-05');
+});
+
 test('a missing chunk falls back to the Sheet', () => {
   const trades = Array.from({ length: 1500 }, (_, i) => trade('t' + i, { feeling_before: 'ใจเย็น'.repeat(20) }));
   const { boot, ss, cache } = setup(fixture(trades));
