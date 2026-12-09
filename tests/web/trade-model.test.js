@@ -156,3 +156,21 @@ test('closedOn', () => {
   assert.deepEqual(closedOn(data, '2026-12-09').map((t) => t.id), ['queued', 'new', 'old']);
   assert.deepEqual(closedOn({}, '2026-12-09'), []);
 });
+
+test('fromTrade never rounds stored numbers (ruling R3)', () => {
+  const f = (over, sizes) => fromTrade({ ...stored, ...over }, sizes || storedSizes);
+  assert.equal(f({ entry_price: 0.0000123 }).entry_price, '0.0000123');
+  assert.equal(f({ entry_price: 1e-7 }).entry_price, '0.0000001');
+  assert.equal(f({ entry_price: 55524 }).entry_price, '55,524.00');
+  assert.equal(f({ total_vol: 259.23 }).total_vol, '259.2300');
+  assert.equal(f({}, [{ seq: 1, date: '2026-12-01', size: 0.5 }]).sizes[0].size, '0.5');
+  assert.equal(f({}, [{ seq: 1, date: '2026-12-01', size: 12000 }]).sizes[0].size, '12,000');
+});
+
+test('fromTrade to toPayload is exact for small price and fractional size', () => {
+  const t = { ...stored, entry_price: 0.0000123, exit_price: 0.0000456 };
+  const p = toPayload(fromTrade(t, [{ seq: 1, date: '2026-12-01', size: 0.5 }]));
+  assert.equal(p.entry_price, 0.0000123);
+  assert.equal(p.exit_price, 0.0000456);
+  assert.deepEqual(p.sizes, [{ seq: 1, date: '2026-12-01', size: 0.5 }]);
+});

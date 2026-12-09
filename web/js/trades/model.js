@@ -36,7 +36,14 @@ export function emptyForm(today, keep = {}) {
 }
 
 const str = (v) => (v == null ? '' : String(v));
-const fmt = (v, d) => (v === '' || v == null ? '' : formatNumber(v, d));
+// Format with at least d decimals, or the value's own decimals if more (cap 10), so editing never rounds a stored number.
+function fmt(v, d) {
+  if (v === '' || v == null) return '';
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '';
+  const frac = Math.abs(n).toFixed(10).split('.')[1].replace(/0+$/, '');
+  return formatNumber(n, Math.min(10, Math.max(d, frac.length)));
+}
 
 export function fromTrade(trade, sizes = []) {
   const rows = [...(sizes || [])].sort((a, b) => a.seq - b.seq);
