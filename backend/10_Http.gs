@@ -33,14 +33,16 @@ function route_(raw) {
     var route = Object.prototype.hasOwnProperty.call(ROUTES_, req.action) ? ROUTES_[req.action] : null;
     var email = null;
     if (!route || !route.open) {
-      // Task 3 provides verifySessionToken_(token, nowMs) -> { email } or null.
-      var session = typeof verifySessionToken_ === 'function' ? verifySessionToken_(req.token, Date.now()) : null;
-      if (!session) fail_('unauthorized');
-      email = session.email;
+      email = verifySessionToken_(req.token, Date.now());
+      if (!email) fail_('unauthorized');
     }
     if (!route) fail_('invalid', 'action');
 
-    return { ok: true, data: route.fn(req.payload || {}, { email: email }) };
+    var payload = req.payload;
+    if (payload === undefined || payload === null) payload = {};
+    if (typeof payload !== 'object' || Array.isArray(payload)) fail_('invalid', 'payload');
+
+    return { ok: true, data: route.fn(payload, { email: email }) };
   } catch (err) {
     if (err && err.appError) {
       var res = { ok: false, error: err.code };
