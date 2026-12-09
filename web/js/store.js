@@ -57,7 +57,16 @@ function applyItem(data, { action, payload }) {
 export function createStore(storage = globalThis.localStorage) {
   const readQueue = () => {
     const q = readJson(storage, QUEUE_KEY, []);
-    return Array.isArray(q) ? q : [];
+    if (!Array.isArray(q)) return [];
+    return q.filter(
+      (item) =>
+        item &&
+        typeof item === 'object' &&
+        typeof item.id === 'string' &&
+        typeof item.action === 'string' &&
+        item.payload &&
+        typeof item.payload === 'object',
+    );
   };
 
   return {

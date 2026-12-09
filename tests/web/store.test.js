@@ -145,3 +145,13 @@ test('drafts round trip and clear', () => {
   s.clearDraft('trade');
   assert.equal(s.loadDraft('trade'), null);
 });
+
+test('malformed queue entries are dropped and applyQueue does not throw', () => {
+  const storage = fakeStorage();
+  const valid = { id: 'q1', action: 'fee.save', payload: { id: 'f1', amount: 5 } };
+  storage.setItem('tj.queue', JSON.stringify([null, {}, valid]));
+  const s = createStore(storage);
+  assert.deepEqual(s.queue(), [valid]);
+  const out = s.applyQueue({ trades: [], sizes: [], fees: [] });
+  assert.deepEqual(out.fees, [{ id: 'f1', amount: 5 }]);
+});
