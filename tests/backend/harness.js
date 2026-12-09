@@ -80,7 +80,7 @@ function makeCache() {
 }
 
 function makeSpreadsheet(sheets, ctxRef) {
-  const ss = { readCount: 0, tabs: {} };
+  const ss = { readCount: 0, writeCount: 0, lastWrite: null, tabs: {} };
   // Dates cross into the vm context as context Dates so `instanceof Date` works there.
   const intoCtx = (v) => (v instanceof Date ? new ctxRef.ctx.Date(v.getTime()) : v);
   for (const [name, rows] of Object.entries(sheets)) {
@@ -104,9 +104,12 @@ function makeSpreadsheet(sheets, ctxRef) {
           return out;
         },
         setValues: (vals) => {
+          ss.writeCount++;
+          ss.lastWrite = vals.map((vr) => vr.slice());
           vals.forEach((vr, i) => {
             const target = (data[r - 1 + i] = data[r - 1 + i] || []);
-            vr.forEach((v, j) => { target[c - 1 + j] = v; });
+            // Sheets treats a leading apostrophe as a text marker and does not store it.
+            vr.forEach((v, j) => { target[c - 1 + j] = typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v; });
           });
         }
       })
@@ -127,6 +130,7 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
   const propsFake = makeProps(props);
   const cache = makeCache();
   const logs = [];
+  const lock = { waitCalls: [], releaseCount: 0 };
 
   class PatchedDate extends Date {
     constructor(...args) {
@@ -148,7 +152,7 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
     CacheService: { getScriptCache: () => cache },
     LockService: {
       getScriptLock: () => ({
-        waitLock: () => {}, tryLock: () => true, releaseLock: () => {}, hasLock: () => true
+        waitLock: (ms) => { lock.waitCalls.push(ms); }, tryLock: () => true, releaseLock: () => { lock.releaseCount++; }, hasLock: () => true
       })
     },
     UrlFetchApp: { fetch: (...a) => fetch(...a) },
@@ -173,6 +177,7 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
     ss,
     props: propsFake,
     cache,
+    lock,
     logs,
     call: (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).getContent()),
     get: () => JSON.parse(ctx.doGet().getContent())
