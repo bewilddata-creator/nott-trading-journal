@@ -37,3 +37,15 @@ var SCHEMA = {
     booleans: []
   }
 };
+
+var TRADE_RULES = {
+  status: ['open', 'closed'],
+  type: ['LONG', 'SHORT'],
+  rule_break: ['No', 'Yes', 'Yes and No'],
+  grade: ['', 'green', 'yellow', 'red'],
+  textMax: 60,
+  noteMax: 500,
+  feelingMax: 5000,
+  sizesMax: 50,
+  idMax: 64
+};
