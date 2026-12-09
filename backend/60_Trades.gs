@@ -98,7 +98,8 @@ function tradeSave_(payload) {
     for (var i = 0; i < tt.rows.length; i++) {
       if (String(tt.rows[i][tt.index.id]) === id) { found = tt.rows[i]; break; }
     }
-    var now = new Date().toISOString();
+    // Whole seconds: the returned updated_at must equal what a later read of the Sheet gives back.
+    var now = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
     var totalSize = 0;
     n.sizes.forEach(function (s) { totalSize += s.size; });
     var fields = {};
@@ -136,8 +137,9 @@ function tradeSave_(payload) {
       setCells_(st, r, { trade_id: id, seq: s.seq, date: s.date, size: s.size });
       st.rows.push(r);
     });
-    saveTab_(tt, prevTrades);
+    // Sizes first: if the Trades write then fails, the trade row is unchanged and a retry still matches its base.
     saveTab_(st, prevSizes);
+    saveTab_(tt, prevTrades);
     return tradeResult_(tt, found, st, id);
   });
 }
@@ -172,8 +174,9 @@ function tradeDelete_(payload) {
     var prevSizes = st.rows.length;
     tt.rows.splice(at, 1);
     st.rows = st.rows.filter(function (r) { return String(r[st.index.trade_id]) !== id; });
-    saveTab_(tt, prevTrades);
+    // Sizes first: if the Trades write then fails, the trade is still there and a retry deletes it.
     saveTab_(st, prevSizes);
+    saveTab_(tt, prevTrades);
     return { id: id };
   });
 }

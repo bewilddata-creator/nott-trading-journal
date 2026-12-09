@@ -218,6 +218,67 @@ test('journal text starting with = is stored and read back identical', () => {
   assert.equal(s.trades()[0].feeling_before, '-5 lost, felt bad');
 });
 
+test('text that looks like a date, number or quote round-trips exactly', () => {
+  const s = setup();
+  const r = s.save(closed({ feeling_before: '8/10', grade_note: "'quoted", instrument: '0700', feeling_after: 'TRUE' }));
+  assert.equal(r.ok, true);
+  const t = s.trades()[0];
+  assert.strictEqual(t.feeling_before, '8/10');
+  assert.strictEqual(t.grade_note, "'quoted");
+  assert.strictEqual(t.instrument, '0700');
+  assert.strictEqual(t.feeling_after, 'TRUE');
+  assert.strictEqual(r.data.instrument, '0700');
+});
+
+test('lost-response retry of a number-like text trade is ok, not conflict', () => {
+  const s = setup();
+  const payload = closed({ feeling_before: '8/10', grade_note: "'quoted", instrument: '0700' });
+  const first = s.save(payload);
+  assert.equal(first.ok, true);
+  const l = loadLater(s);
+  const v = l.version();
+  const again = l.save(payload);
+  assert.equal(again.ok, true);
+  assert.equal(again.data.updated_at, first.data.updated_at);
+  assert.equal(l.version(), v);
+  const edit = closed({ ...payload, base_updated_at: first.data.updated_at, strategy: 'Pullback' });
+  const e1 = l.save(edit);
+  assert.equal(e1.ok, true);
+  const l2 = loadLater(l);
+  assert.equal(l2.save(edit).ok, true);
+});
+
+test('timestamps are whole seconds; returned updated_at equals what the Sheet reads back', () => {
+  const b = loadBackend({ sheets: { Trades: [TRADE_H], Sizes: [SIZE_H], Fees: [FEE_H] }, props: PROPS, now: T + 1234 });
+  const token = b.ctx.createSessionToken_('a@x.com', T);
+  const r = b.call({ token, action: 'trade.save', payload: closed() });
+  assert.equal(r.ok, true);
+  assert.equal(r.data.updated_at, new Date(T + 1000).toISOString());
+  assert.match(r.data.updated_at, /\.000Z$/);
+  const stored = JSON.parse(JSON.stringify(b.ctx.readTable_('Trades')))[0];
+  assert.equal(stored.updated_at, r.data.updated_at);
+  assert.equal(stored.created_at, r.data.updated_at);
+});
+
+test('Sizes are written before Trades', () => {
+  const s = setup();
+  const order = [];
+  for (const name of ['Trades', 'Sizes']) {
+    const orig = s.ss[name].getRange;
+    s.ss[name].getRange = (...a) => {
+      const rg = orig(...a);
+      const sv = rg.setValues;
+      rg.setValues = (v) => { order.push(name); return sv(v); };
+      return rg;
+    };
+  }
+  s.save(closed());
+  assert.deepEqual(order, ['Sizes', 'Trades']);
+  order.length = 0;
+  s.del({ id: 'tr1' });
+  assert.deepEqual(order, ['Sizes', 'Trades']);
+});
+
 test('update shrinking sizes 3 to 1 leaves exactly one row, others intact', () => {
   const s = setup();
   const three = [1, 2, 3].map((n) => ({ seq: n, date: '2026-12-01', size: n }));

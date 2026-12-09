@@ -73,9 +73,11 @@ function cellFromValue_(v, header, spec) {
   return v;
 }
 
+// setValues parses a plain string like typed input ("8/10" -> date, "0700" -> 700, "TRUE" -> boolean,
+// "=X" -> formula, a leading ' is eaten). A leading apostrophe makes Sheets store the rest as text,
+// and Sheets hides it, so every non-empty string gets one.
 function escapeText_(s) {
-  var c = s.charAt(0);
-  return (c === '=' || c === '+' || c === '-' || c === '@') ? "'" + s : s;
+  return s === '' ? '' : "'" + s;
 }
 
 function dateCell_(s) {

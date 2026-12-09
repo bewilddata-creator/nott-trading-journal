@@ -79,6 +79,23 @@ function makeCache() {
   };
 }
 
+// Models how Range.setValues treats a plain string like typed input:
+// a leading apostrophe marks text (the apostrophe itself is not stored);
+// otherwise number-, percent-, boolean- and short-date-looking strings are converted.
+function sheetsParse(v) {
+  if (typeof v !== 'string') return v;
+  if (v.startsWith("'")) return v.slice(1);
+  const t = v.trim();
+  if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return Number(t);
+  if (/^[+-]?(\d+\.?\d*|\.\d+)%$/.test(t)) return Number(t.slice(0, -1)) / 100;
+  if (/^(true|false)$/i.test(t)) return t.toUpperCase() === 'TRUE';
+  const md = /^(\d{1,2})\/(\d{1,2})$/.exec(t);
+  if (md && +md[1] >= 1 && +md[1] <= 12 && +md[2] >= 1 && +md[2] <= 31) {
+    return new Date(Date.UTC(2026, +md[1] - 1, +md[2]) - 7 * 3600 * 1000);
+  }
+  return v;
+}
+
 function makeSpreadsheet(sheets, ctxRef) {
   const ss = { readCount: 0, writeCount: 0, lastWrite: null, tabs: {} };
   // Dates cross into the vm context as context Dates so `instanceof Date` works there.
@@ -108,8 +125,7 @@ function makeSpreadsheet(sheets, ctxRef) {
           ss.lastWrite = vals.map((vr) => vr.slice());
           vals.forEach((vr, i) => {
             const target = (data[r - 1 + i] = data[r - 1 + i] || []);
-            // Sheets treats a leading apostrophe as a text marker and does not store it.
-            vr.forEach((v, j) => { target[c - 1 + j] = typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v; });
+            vr.forEach((v, j) => { target[c - 1 + j] = sheetsParse(v); });
           });
         }
       })

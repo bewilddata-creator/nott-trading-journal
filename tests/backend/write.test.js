@@ -38,14 +38,29 @@ test('round trip changes one cell with a single setValues', () => {
   assert.deepEqual(JSON.parse(JSON.stringify({ ...after[0], instrument: 'AAPL' })), JSON.parse(JSON.stringify(before[0])));
 });
 
-test('text starting with = + - @ is escaped and reads back identical', () => {
+test('every non-empty string is written as text and reads back identical', () => {
   const b = load(1);
-  for (const s of ['-5 lost', '=SUM(A1)', '+1 good', '@home']) {
+  for (const s of ['-5 lost', '=SUM(A1)', '+1 good', '@home', 'plain', '8/10', '100', '50%', '0700', 'TRUE', "'quoted"]) {
     edit(b, (tab) => b.ctx.setCells_(tab, tab.rows[0], { feeling_before: s }));
     const col = b.ctx.loadTab_('Trades').index.feeling_before;
     assert.equal(b.ss.lastWrite[0][col], "'" + s);
     assert.equal(b.ctx.readTable_('Trades')[0].feeling_before, s);
   }
+});
+
+test('empty strings are written as empty cells, not apostrophes', () => {
+  const b = load(1);
+  edit(b, (tab) => b.ctx.setCells_(tab, tab.rows[0], { grade_note: '' }));
+  const col = b.ctx.loadTab_('Trades').index.grade_note;
+  assert.strictEqual(b.ss.lastWrite[0][col], '');
+  assert.strictEqual(b.ctx.escapeText_(''), '');
+});
+
+test('harness models Sheets: an unprefixed number-like string becomes a number', () => {
+  const b = load(1);
+  const tab = b.ctx.loadTab_('Trades');
+  tab.sheet.getRange(2, tab.index.grade_note + 1, 1, 1).setValues([['0700']]);
+  assert.strictEqual(b.ctx.readTable_('Trades')[0].grade_note, 700);
 });
 
 test('numbers are never prefixed', () => {
