@@ -1,9 +1,30 @@
 // Sync engine: sends queued writes in order, exactly once, and refreshes data.
 
 const REJECTED = new Set(['invalid', 'conflict', 'has_fees']);
+const REFRESH_ERRORS = new Set(['network', 'server']);
 const noop = () => {};
 
-export function createSync({ api, store, source, onData = noop, onStatus = noop, onRejected = noop, isActive = () => true }) {
+// A throwing UI callback must never stall the queue, strand the state at
+// 'saving' or reject a flush, so its error is swallowed here.
+function safe(fn) {
+  return (...args) => {
+    try {
+      fn(...args);
+    } catch {
+      // ignored on purpose
+    }
+  };
+}
+
+export function createSync({
+  api, store, source,
+  onData = noop, onStatus = noop, onRejected = noop, onRefreshError = noop,
+  isActive = () => true,
+}) {
+  onData = safe(onData);
+  onStatus = safe(onStatus);
+  onRejected = safe(onRejected);
+  onRefreshError = safe(onRefreshError);
   let state = 'saved';
   let flushing = null;
   let running = false;
@@ -17,6 +38,15 @@ export function createSync({ api, store, source, onData = noop, onStatus = noop,
     if (!cached) return null;
     if (source !== undefined && cached.source !== source) return null;
     return cached;
+  }
+
+  // Items queued for another backend stay parked; Plan 1 items carry no source.
+  function sendable(item) {
+    return item.source === undefined || item.source === source;
+  }
+
+  function nextItem() {
+    return store.queue().find(sendable);
   }
 
   function status() {
@@ -51,13 +81,14 @@ export function createSync({ api, store, source, onData = noop, onStatus = noop,
         // The session may have ended while the request was in flight.
         if (!isActive()) return;
         if (result && result.unchanged) return;
-        // Only a write confirmed since this refresh began can make the result stale;
-        // otherwise a lower version means the counter was reset, so accept it.
-        if (cached && result && result.version < cached.version && confirmedWrites !== writesAtStart) return;
+        // A write confirmed since this refresh began may be missing from the
+        // result whatever its version, so drop it; the flush tail refreshes again.
+        if (confirmedWrites !== writesAtStart) return;
         store.saveCache({ ...result, source });
         showData(result);
-      } catch {
+      } catch (err) {
         // Keep showing the cache; an unauthorized error is handled by the api hook.
+        if (REFRESH_ERRORS.has(err?.code)) onRefreshError(err.code);
       } finally {
         refreshing = null;
       }
@@ -71,21 +102,25 @@ export function createSync({ api, store, source, onData = noop, onStatus = noop,
     try {
       for (;;) {
         if (!isActive()) return settleInactive();
-        const [item] = store.queue();
+        const item = nextItem();
         if (!item) {
-          setState('saved');
+          // Only items for another backend may remain: they are not ours to send.
+          setState(store.queue().length ? 'pending' : 'saved');
           // A refresh already in flight may have started before the last write
           // reached the server, so wait for it and then ask again.
           if (refreshing) await refreshing;
           await refresh();
           // A save may have landed during the refresh; send it before finishing.
-          if (store.queue().length) continue;
+          // Foreign items may remain; they do not keep the loop going.
+          if (nextItem()) continue;
           return;
         }
         setState('saving');
         try {
-          await api.call(item.action, item.payload);
+          const result = await api.call(item.action, item.payload);
           store.dequeue(item.id);
+          // Later writes to the same row must build on the version just written.
+          if (result?.id && result?.updated_at) store.rebaseQueue(result.id, result.updated_at);
           confirmedWrites++;
           if (!isActive()) return settleInactive();
         } catch (err) {
@@ -113,7 +148,7 @@ export function createSync({ api, store, source, onData = noop, onStatus = noop,
   }
 
   async function save(action, payload) {
-    store.enqueue({ action, payload });
+    store.enqueue({ action, payload, source });
     showData(readCache());
     setState(state === 'saving' ? 'saving' : 'pending');
     return flush();

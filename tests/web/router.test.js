@@ -15,3 +15,8 @@ test('parseRoute maps hashes to page and id', () => {
   assert.deepEqual(parseRoute('#/trades/abc'), { page: 'trades', id: 'abc' });
   assert.deepEqual(parseRoute('#/fees/x1'), { page: 'fees', id: 'x1' });
 });
+
+test('parseRoute decodes the id and keeps a malformed escape raw', () => {
+  assert.deepEqual(parseRoute('#/trades/a%20b'), { page: 'trades', id: 'a b' });
+  assert.deepEqual(parseRoute('#/trades/%E0%A4'), { page: 'trades', id: '%E0%A4' });
+});

@@ -155,3 +155,76 @@ test('malformed queue entries are dropped and applyQueue does not throw', () => 
   const out = s.applyQueue({ trades: [], sizes: [], fees: [] });
   assert.deepEqual(out.fees, [{ id: 'f1', amount: 5 }]);
 });
+
+test('enqueue stores the source on the item, and omits it when not given', () => {
+  const s = createStore(fakeStorage());
+  const a = s.enqueue({ action: 'fee.save', payload: { id: 'a' }, source: 'https://a.example/exec' });
+  const b = s.enqueue({ action: 'fee.save', payload: { id: 'b' } });
+  assert.equal(a.source, 'https://a.example/exec');
+  assert.equal('source' in b, false);
+  assert.deepEqual(s.queue().map((i) => i.source), ['https://a.example/exec', undefined]);
+});
+
+test('rebaseQueue sets base_updated_at on saves and deletes for that id only', () => {
+  const s = createStore(fakeStorage());
+  s.enqueue({ action: 'trade.save', payload: { id: 'n1', base_updated_at: '' } });
+  s.enqueue({ action: 'trade.save', payload: { id: 'other', base_updated_at: 'X' } });
+  s.enqueue({ action: 'trade.delete', payload: { id: 'n1', base_updated_at: '' } });
+  s.enqueue({ action: 'fee.save', payload: { id: 'other', base_updated_at: 'Y' } });
+  s.enqueue({ action: 'trade.archive', payload: { id: 'n1', base_updated_at: 'Z' } });
+  s.rebaseQueue('n1', 'T1');
+  assert.deepEqual(s.queue().map((i) => [i.action, i.payload.id, i.payload.base_updated_at]), [
+    ['trade.save', 'n1', 'T1'],
+    ['trade.save', 'other', 'X'],
+    ['trade.delete', 'n1', 'T1'],
+    ['fee.save', 'other', 'Y'],
+    ['trade.archive', 'n1', 'Z'],
+  ]);
+});
+
+test('applyQueue appends a list.add value with the next sort, trimmed, active', () => {
+  const s = createStore(fakeStorage());
+  const data = {
+    ...serverData(),
+    lists: [
+      { list: 'strategy', value: 'Breakout', parent: '', active: true, sort: 1 },
+      { list: 'strategy', value: 'Range', parent: '', active: true, sort: 4 },
+      { list: 'market', value: 'Crypto', parent: '', active: true, sort: 9 },
+    ],
+  };
+  s.enqueue({ action: 'list.add', payload: { list: 'strategy', value: '  Scalp  ' } });
+  s.enqueue({ action: 'list.add', payload: { list: 'instrument', value: 'BTC', parent: 'Crypto' } });
+  const out = s.applyQueue(data);
+  assert.deepEqual(out.lists.slice(3), [
+    { list: 'strategy', value: 'Scalp', parent: '', active: true, sort: 5 },
+    { list: 'instrument', value: 'BTC', parent: 'Crypto', active: true, sort: 1 },
+  ]);
+  assert.equal(data.lists.length, 3);
+});
+
+test('applyQueue does not add a list value that exists in another case', () => {
+  const s = createStore(fakeStorage());
+  const data = { ...serverData(), lists: [{ list: 'strategy', value: 'Breakout', parent: '', active: true, sort: 1 }] };
+  s.enqueue({ action: 'list.add', payload: { list: 'strategy', value: ' breakout ' } });
+  assert.equal(s.applyQueue(data).lists.length, 1);
+});
+
+test('applyQueue list.add works when lists is absent', () => {
+  const s = createStore(fakeStorage());
+  s.enqueue({ action: 'list.add', payload: { list: 'market', value: 'FX' } });
+  assert.deepEqual(s.applyQueue({ trades: [] }).lists, [
+    { list: 'market', value: 'FX', parent: '', active: true, sort: 1 },
+  ]);
+});
+
+test('applyQueue keeps updated_at, created_at and source of an edited trade', () => {
+  const s = createStore(fakeStorage());
+  const data = serverData();
+  data.trades[0] = { ...data.trades[0], updated_at: 'U1', created_at: 'C1', source: 'app' };
+  s.enqueue({ action: 'trade.save', payload: { id: 't1', pair: 'USDJPY', base_updated_at: 'U1', sizes: [{ seq: 1, date: 'd', size: 1 }] } });
+  const t = s.applyQueue(data).trades[0];
+  assert.equal(t.pair, 'USDJPY');
+  assert.equal(t.updated_at, 'U1');
+  assert.equal(t.created_at, 'C1');
+  assert.equal(t.source, 'app');
+});
