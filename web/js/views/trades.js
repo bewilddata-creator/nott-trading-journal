@@ -280,7 +280,7 @@ function onSave() {
   }
 }
 
-// An edit goes back to the page it was opened from (the Sheet or Trade logging).
+// An edit goes back to the page it was opened from (the Sheet, Calendar or Dashboard), else the list.
 const returnTo = () => v.ctx.returnTo || '#/trades';
 
 function onCancel() {

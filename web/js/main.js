@@ -12,6 +12,7 @@ import { renderFees, leaveFees, feesRejected } from './views/fees.js';
 import { renderSheet } from './views/sheet.js';
 import { renderSettings } from './views/settings.js';
 import { renderDashboard } from './views/dashboard.js';
+import { renderCalendar } from './views/calendar.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
@@ -22,7 +23,7 @@ const store = createStore();
 
 const PAGES = {
   dashboard: { title: 'Dashboard' },
-  calendar: { title: 'Calendar', plan: 4 },
+  calendar: { title: 'Calendar' },
   trades: { title: 'Trade logging', plan: 2 },
   fees: { title: 'Fee logging' },
   sheet: { title: 'Sheet', plan: 2 },
@@ -151,11 +152,11 @@ function renderRoute() {
     return;
   }
   if (page === 'trades') {
-    renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash) });
+    renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash, '#/trades') });
     return;
   }
   if (page === 'fees') {
-    renderFees(main, { data, id, today: tradingDate(), save: sync.save, store, navigate });
+    renderFees(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash, '#/fees') });
     return;
   }
   if (page === 'sheet') {
@@ -164,6 +165,10 @@ function renderRoute() {
   }
   if (page === 'dashboard') {
     renderDashboard(main, { data, today: tradingDate(), save: sync.save, store, navigate, state: dashState, setState: setDashState });
+    return;
+  }
+  if (page === 'calendar') {
+    renderCalendar(main, { data, id, today: tradingDate(), navigate });
     return;
   }
   if (page === 'settings') {

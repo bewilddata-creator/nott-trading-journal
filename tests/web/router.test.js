@@ -25,11 +25,20 @@ test('parseRoute decodes the id and keeps a malformed escape raw', () => {
   assert.deepEqual(parseRoute('#/trades/%E0%A4'), { page: 'trades', id: '%E0%A4' });
 });
 
-test('returnRoute goes back to the Sheet only when the edit came from it', () => {
-  assert.equal(returnRoute('#/sheet'), '#/sheet');
-  assert.equal(returnRoute('#/trades'), '#/trades');
-  assert.equal(returnRoute('#/trades/abc'), '#/trades');
-  assert.equal(returnRoute('#/dashboard'), '#/trades');
-  assert.equal(returnRoute(''), '#/trades');
-  assert.equal(returnRoute(undefined), '#/trades');
+test('returnRoute goes back to the Sheet, Calendar or Dashboard hash, otherwise the fallback', () => {
+  assert.equal(returnRoute('#/calendar/2026-12-05', '#/trades'), '#/calendar/2026-12-05');
+  assert.equal(returnRoute('#/calendar', '#/fees'), '#/calendar');
+  assert.equal(returnRoute('#/sheet', '#/trades'), '#/sheet');
+  assert.equal(returnRoute('#/dashboard', '#/fees'), '#/dashboard');
+  assert.equal(returnRoute('#/trades/x', '#/trades'), '#/trades');
+  assert.equal(returnRoute('#/trades', '#/trades'), '#/trades');
+  assert.equal(returnRoute('#/fees', '#/fees'), '#/fees');
+  assert.equal(returnRoute('#/settings', '#/fees'), '#/fees');
+});
+
+test('returnRoute: empty and unknown hashes give the fallback, not the dashboard', () => {
+  assert.equal(returnRoute('', '#/trades'), '#/trades');
+  assert.equal(returnRoute(undefined, '#/fees'), '#/fees');
+  assert.equal(returnRoute('#/nonsense', '#/trades'), '#/trades');
+  assert.equal(returnRoute('#/', '#/fees'), '#/fees');
 });

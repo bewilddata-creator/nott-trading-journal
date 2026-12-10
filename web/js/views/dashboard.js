@@ -110,9 +110,9 @@ function reviewSection(s) {
   return sec;
 }
 
-// ---- focus across rebuilds (the Edit groups inputs) ----
+// ---- focus across rebuilds (the Edit groups inputs; the Calendar reuses these) ----
 
-function captureFocus(root) {
+export function captureFocus(root) {
   const a = document.activeElement;
   if (!a || !root.contains(a) || !a.dataset || !a.dataset.focus) return null;
   let caret = null;
@@ -120,7 +120,7 @@ function captureFocus(root) {
   return { key: a.dataset.focus, caret };
 }
 
-function restoreFocus(root, focus) {
+export function restoreFocus(root, focus) {
   if (!focus) return;
   const target = [...root.querySelectorAll('[data-focus]')].find((n) => n.dataset.focus === focus.key);
   if (!target) return;

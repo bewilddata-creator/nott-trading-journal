@@ -387,10 +387,14 @@ function onSave() {
     renderList();
     flashSaved();
   } else {
-    flashNext = true;
-    v.ctx.navigate(LIST);
+    const to = returnTo();
+    flashNext = to === LIST;
+    v.ctx.navigate(to);
   }
 }
+
+// An edit goes back to the page it was opened from (the Sheet, Calendar or Dashboard), else the list.
+const returnTo = () => v.ctx.returnTo || LIST;
 
 function onCancel() {
   dropDraft();
@@ -399,7 +403,7 @@ function onCancel() {
     v.dirty = false;
     mountForm();
   } else {
-    v.ctx.navigate(LIST);
+    v.ctx.navigate(returnTo());
   }
 }
 
@@ -407,5 +411,5 @@ function onDelete() {
   if (!confirm('Delete this fee entry?')) return;
   if (!enqueue('fee.delete', { id: v.form.id, base_updated_at: v.form.base_updated_at })) return;
   dropDraft();
-  v.ctx.navigate(LIST);
+  v.ctx.navigate(returnTo());
 }
