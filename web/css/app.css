@@ -299,7 +299,7 @@ button.danger { color: var(--pnl-negative); }
 .dash-range, .dash-carry { color: var(--muted); font-size: 12px; }
 .dash-line { font-family: var(--mono); }
 .dash-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.dash-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto 3ch; gap: 8px; align-items: baseline; }
+.dash-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(3ch, auto); gap: 8px; align-items: baseline; }
 .dash-label { min-width: 0; overflow-wrap: anywhere; }
 .dash-count { font-family: var(--mono); color: var(--muted); text-align: right; }
 .dash-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
@@ -368,7 +368,10 @@ button.cal-day[aria-current="date"] { outline: 1px solid var(--text); outline-of
 button.cal-day[aria-pressed="true"] { border: 2px solid var(--primary); padding: 3px 2px; }
 button.cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .cal-num { font-size: 12px; color: var(--muted); }
-.cal-pl, .cal-day-count { max-width: 100%; overflow-wrap: anywhere; }
+/* A cell's P/L never breaks mid-number; at worst it is cut with an ellipsis (the full value is
+   in the cell's aria-label and the day panel). */
+.cal-pl { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-day-count { max-width: 100%; overflow-wrap: anywhere; }
 .cal-panel { min-width: 0; }
 .cal-panel-head { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
 .cal-panel-head h2 { margin: 0; color: var(--text); }
@@ -379,4 +382,5 @@ button.cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset
 @media (max-width: 480px) {
   .cal-month { padding: 8px; }
   .cal-title { min-width: 0; }
+  .cal-pl { font-size: clamp(8px, 2.2vw, 10px); letter-spacing: -0.2px; }
 }

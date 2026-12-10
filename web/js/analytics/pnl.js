@@ -8,17 +8,14 @@ function within(date, from, to) {
   return true;
 }
 
-function plOf(trade) {
-  const v = trade.profit_loss;
+// A stored amount in cents: blank ('', null, undefined) counts as 0, as does anything unreadable.
+export function centsOf(v) {
   if (v === '' || v === null || v === undefined) return 0;
   return toCents(v) ?? 0;
 }
 
-function feeCents(fee) {
-  const v = fee.amount;
-  if (v === '' || v === null || v === undefined) return 0;
-  return toCents(v) ?? 0;
-}
+const plOf = (trade) => centsOf(trade.profit_loss);
+const feeCents = (fee) => centsOf(fee.amount);
 
 function closedInRange(data, from, to) {
   return (data.trades || []).filter((t) => t.status === 'closed' && within(t.date_sold, from, to));

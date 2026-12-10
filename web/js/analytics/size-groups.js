@@ -13,8 +13,10 @@ function roundTo500(x) {
 function windowSizes(data, today) {
   const from = addDays(today, -365);
   return ((data && data.trades) || [])
-    .filter(t => t.status === 'closed' && t.date_sold >= from && t.date_sold <= today && Number.isFinite(t.total_size))
-    .map(t => t.total_size)
+    .filter(t => t.status === 'closed' && t.date_sold >= from && t.date_sold <= today)
+    .filter(t => t.total_size !== '' && t.total_size != null)
+    .map(t => Number(t.total_size))
+    .filter(Number.isFinite)
     .sort((a, b) => a - b);
 }
 

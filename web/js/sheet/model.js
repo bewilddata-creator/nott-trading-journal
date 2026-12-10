@@ -1,5 +1,6 @@
 import { formatSigned, formatMin, formatNumber } from '../format.js';
 import { formatDateLong, daysBetween } from '../dates.js';
+import { isDateString } from '../trades/model.js';
 
 const SEARCH_FIELDS = ['instrument', 'market', 'strategy', 'rule_break', 'type', 'feeling_before', 'feeling_during', 'feeling_after', 'grade_note'];
 
@@ -37,12 +38,7 @@ export function compare(dateKey) {
   };
 }
 
-const validYmd = (v) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(v));
-  if (!m) return false;
-  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
-};
+const validYmd = (v) => isDateString(str(v));
 
 function heldDays(trade, today) {
   const end = trade.status === 'open' ? today : trade.date_sold;

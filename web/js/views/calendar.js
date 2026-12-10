@@ -3,20 +3,17 @@
 // browser back button return to it. Cells are never tinted; P/L uses only pnl-pos / pnl-neg.
 import { monthGrid, calendarMonth, shiftMonth, monthTitle, calendarDate } from '../analytics/calendar.js';
 import { dayPnl } from '../analytics/pnl.js';
-import { fromCents, formatSigned, toCents } from '../format.js';
+import { toCents } from '../format.js';
 import { formatDateLong } from '../dates.js';
 import { compare } from '../sheet/model.js';
 import { feeRows } from '../fees/model.js';
-import { nameKey, typeLabel, pnlSpan, keyed, focusNext, takePendingFocus } from './dashboard-cards.js';
-import { captureFocus, restoreFocus } from './dashboard.js';
+import { nameKey, typeLabel } from '../trades/model.js';
+import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
+import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const NOTHING = 'Nothing logged on this day';
-
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const signOf = (c) => (c > 0 ? 'pos' : c < 0 ? 'neg' : '');
-const signed = (c) => formatSigned(fromCents(c));
 
 // ---- pure builders ----
 
@@ -78,8 +75,7 @@ export function renderCalendar(root, { data, id, today, navigate }) {
   page.append(tile, dayPanel(data, selected, today));
 
   root.replaceChildren(page);
-  const next = takePendingFocus();
-  restoreFocus(root, next ? { key: next, caret: null } : focus);
+  restoreAfterRender(root, focus);
 }
 
 function header(ym, month, selected, go) {

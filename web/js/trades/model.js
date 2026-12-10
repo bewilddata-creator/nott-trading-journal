@@ -36,6 +36,20 @@ export function emptyForm(today, keep = {}) {
 }
 
 const str = (v) => (v == null ? '' : String(v));
+
+// Grade colours as words (Dashboard dots, Review "By grade").
+export const GRADE_NAMES = { green: 'Good', yellow: 'Medium', red: 'Bad' };
+
+// The name a trade is shown under (as the Sheet's Name column); its market when it has none.
+export function nameKey(t) {
+  return str(t.instrument) || str(t.market);
+}
+
+export function typeLabel(type) {
+  const t = str(type).toUpperCase();
+  return t === 'LONG' ? 'Long' : t === 'SHORT' ? 'Short' : str(type);
+}
+
 export function fromTrade(trade, sizes = []) {
   const rows = [...(sizes || [])].sort((a, b) => a.seq - b.seq);
   return {

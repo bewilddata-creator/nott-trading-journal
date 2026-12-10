@@ -107,3 +107,16 @@ test('validateBoundaries', () => {
   assert.equal(validateBoundaries([NaN]), msg);
   assert.equal(validateBoundaries([]), msg);
 });
+
+test('no boundaries: one All sizes group', () => {
+  assert.deepEqual(groupLabels([]), ['All sizes']);
+  const g = sizeGroups(dataOf(Array(10).fill(100)), {}, TODAY);
+  assert.deepEqual(g, { mode: 'auto', status: 'ok', boundaries: [], labels: ['All sizes'] });
+});
+
+test('auto boundaries read numeric-string sizes the way the size card does', () => {
+  const r = autoBoundaries(dataOf(['750', '750', 750, '750']), TODAY);
+  assert.deepEqual(r, { status: 'ok', boundaries: [1000] });
+  const blanks = autoBoundaries(dataOf(['', null, 'abc', 750]), TODAY);
+  assert.deepEqual(blanks, { status: 'needs_more' });
+});

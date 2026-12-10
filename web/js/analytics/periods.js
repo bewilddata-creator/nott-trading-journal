@@ -4,7 +4,8 @@ function parts(ymd) {
   return ymd.split('-').map(Number);
 }
 
-function weekday(ymd) {
+// Day of the week of 'yyyy-MM-dd', 0 = Sunday.
+export function weekday(ymd) {
   const [y, m, d] = parts(ymd);
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }

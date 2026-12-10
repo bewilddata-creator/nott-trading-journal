@@ -1,15 +1,11 @@
 // Calendar month model. Day and month P/L come from pnl.js (dayPnl / periodSummary), so the
 // Calendar always agrees with the Dashboard to the cent.
 import { dayPnl, periodSummary } from './pnl.js';
-import { monthRange } from './periods.js';
+import { monthRange, weekday } from './periods.js';
 import { addDays } from '../dates.js';
+import { isDateString } from '../trades/model.js';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-function weekday(ymd) {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-}
 
 // '2026-12' -> 'December 2026'
 export function monthTitle(ym) {
@@ -55,14 +51,7 @@ export function shiftMonth(date, delta) {
   return `${ym}-${String(Math.min(d, last)).padStart(2, '0')}`;
 }
 
-function validYmd(v) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? ''));
-  if (!m) return false;
-  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
-}
-
 // The date a #/calendar/<id> route selects: the id when it is a real date, otherwise today.
 export function calendarDate(id, today) {
-  return validYmd(id) ? id : today;
+  return isDateString(id) ? id : today;
 }

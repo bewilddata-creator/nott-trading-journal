@@ -58,3 +58,17 @@ test('normalizeHash: empty and unknown hashes become #/dashboard, real routes ar
 test('a normalised Dashboard hash returns to the Dashboard', () => {
   assert.equal(returnRoute(normalizeHash(''), '#/trades'), '#/dashboard');
 });
+
+test('normalizeHash writes every real route in the canonical #/<page>[/<id>] form', () => {
+  assert.equal(normalizeHash('#dashboard'), '#/dashboard');
+  assert.equal(normalizeHash('#calendar/2026-12-05'), '#/calendar/2026-12-05');
+  assert.equal(normalizeHash('#sheet'), '#/sheet');
+  assert.equal(normalizeHash('#/sheet/'), '#/sheet');
+  assert.equal(normalizeHash('#/trades/a%20b'), '#/trades/a%20b');
+});
+
+test('a hash without the slash still returns to the page it was opened from', () => {
+  assert.equal(returnRoute(normalizeHash('#dashboard'), '#/trades'), '#/dashboard');
+  assert.equal(returnRoute(normalizeHash('#calendar/2026-12-05'), '#/fees'), '#/calendar/2026-12-05');
+  assert.equal(returnRoute(normalizeHash('#sheet'), '#/trades'), '#/sheet');
+});

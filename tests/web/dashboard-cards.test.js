@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   pnlCardModel, countsModel, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
-  nameKey, typeLabel, byCountThenLabel, reviewModel, CARDS,
-  focusNext, takePendingFocus, focusAfterRemove,
+  byCountThenLabel, reviewModel, CARDS, focusAfterRemove, sizeKeyOf, sizeRows, NO_SIZE,
 } from '../../web/js/views/dashboard-cards.js';
-import { breakdown, breakdownTotal } from '../../web/js/analytics/pnl.js';
+import { nameKey, typeLabel } from '../../web/js/trades/model.js';
+import { focusNext, takePendingFocus, clearPendingFocus } from '../../web/js/ui/focus.js';
+import { breakdown, breakdownTotal, periodSummary } from '../../web/js/analytics/pnl.js';
+import { groupLabels } from '../../web/js/analytics/size-groups.js';
 
 function trade(id, o = {}) {
   return {
@@ -188,6 +190,51 @@ test('pending focus is one-shot', () => {
   focusNext('review-open');
   assert.equal(takePendingFocus(), 'review-open');
   assert.equal(takePendingFocus(), null);
+});
+
+test('a pending focus key can be cleared (main.js does so on every page switch)', () => {
+  focusNext('day:2026-12-05');
+  clearPendingFocus();
+  assert.equal(takePendingFocus(), null);
+});
+
+test('size key: a size on a boundary goes to the upper group; missing or unreadable size is No size', () => {
+  const key = sizeKeyOf([1000, 5000]);
+  assert.equal(key({ total_size: 999 }), 0);
+  assert.equal(key({ total_size: 1000 }), 1);
+  assert.equal(key({ total_size: 4999 }), 1);
+  assert.equal(key({ total_size: 5000 }), 2);
+  assert.equal(key({ total_size: '5000' }), 2);
+  assert.equal(key({ total_size: '' }), NO_SIZE);
+  assert.equal(key({ total_size: null }), NO_SIZE);
+  assert.equal(key({}), NO_SIZE);
+  assert.equal(key({ total_size: 'abc' }), NO_SIZE);
+});
+
+test('size card rows: groups in size order, No size last, Shared fees after; they total the period P/L', () => {
+  const boundaries = [1000, 5000];
+  const data = {
+    trades: [
+      trade('none', { total_size: '', profit_loss: 4 }),
+      trade('big', { total_size: 5000, profit_loss: -2.5 }),
+      trade('small', { total_size: 500, profit_loss: 1.25 }),
+      trade('mid', { total_size: 1000, profit_loss: 3 }),
+      trade('mid2', { total_size: 2000, profit_loss: -1 }),
+    ],
+    fees: [fee('f1', { trade_id: 'big', amount: -0.5 }), fee('f2', { amount: -0.75 })],
+  };
+  const b = breakdown(data, TODAY, TODAY, sizeKeyOf(boundaries));
+  const rows = sizeRows(b, groupLabels(boundaries));
+  assert.deepEqual(rows.map((r) => [r.label, r.pl, r.count]), [
+    ['Up to 1,000', '+1.25', 1],
+    ['1,000 to 5,000', '+2.00', 2],
+    ['Over 5,000', '−3.00', 1],
+    ['No size', '+4.00', 1],
+    ['Shared fees', '−0.75', null],
+  ]);
+  // +1.25 +2.00 −3.00 +4.00 −0.75 = +3.50, the period P/L.
+  assert.equal(periodSummary(data, TODAY, TODAY).plCents, 350);
+  assert.equal(breakdownTotal(b), 350);
 });
 
 test('after Remove, focus goes to the input now at that place, or the one before it', () => {

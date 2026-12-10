@@ -3,8 +3,10 @@
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
 import { periodRange } from '../analytics/periods.js';
 import { sizeGroups } from '../analytics/size-groups.js';
-import { CARDS, reviewModel, rowList, pnlSpan, keyed, focusNext, takePendingFocus } from './dashboard-cards.js';
+import { CARDS, reviewModel, rowList } from './dashboard-cards.js';
 import { showNotice } from '../ui/notice.js';
+import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
+import { pnlSpan } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
 
 const STORE_FAILED = 'This change could not be stored on this device. Try again.';
@@ -39,8 +41,7 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
   page.append(grid, review(data, today, state, setState));
 
   root.replaceChildren(page);
-  const next = takePendingFocus();
-  restoreFocus(root, next ? { key: next, caret: null } : focus);
+  restoreAfterRender(root, focus);
 }
 
 function periodSwitch(period, setState) {
@@ -56,7 +57,9 @@ function periodSwitch(period, setState) {
 // ---- Review: two deliberate clicks; closed on reload and when leaving the Dashboard ----
 
 function review(data, today, state, setState) {
-  // Each step replaces the clicked button, so focus moves to the next step's main control.
+  // Each step replaces the clicked button, so focus moves on to the next step. The ask focuses
+  // Not now (a held or repeated Enter must not open Review); the panel focuses its heading so
+  // Review opens at its start.
   const go = (key, patch) => {
     focusNext(key);
     setState(patch);
@@ -64,7 +67,7 @@ function review(data, today, state, setState) {
   const box = el('section', { className: 'dash-review' });
   if (state.reviewOpen) {
     const panel = el('div', { className: 'tile dash-review-panel' });
-    panel.append(el('h2', {}, 'Review'));
+    panel.append(keyed(el('h2', { tabIndex: -1 }, 'Review'), 'review-heading'));
     for (const s of reviewModel(data, today)) panel.append(reviewSection(s));
     panel.append(keyed(button('Close review', '', () => go('review', { reviewOpen: false, reviewAsk: false })), 'review-close'));
     box.append(panel);
@@ -74,14 +77,14 @@ function review(data, today, state, setState) {
     const ask = el('div', { className: 'tile dash-review-ask' });
     const actions = el('div', { className: 'dash-actions' });
     actions.append(
-      keyed(button('Open review', 'primary', () => go('review-close', { reviewOpen: true, reviewAsk: false })), 'review-open'),
+      keyed(button('Open review', 'primary', () => go('review-heading', { reviewOpen: true, reviewAsk: false })), 'review-open'),
       keyed(button('Not now', '', () => go('review', { reviewAsk: false })), 'review-not-now'),
     );
     ask.append(el('p', {}, REVIEW_ASK), actions);
     box.append(ask);
     return box;
   }
-  box.append(keyed(button('Review', '', () => go('review-open', { reviewAsk: true })), 'review'));
+  box.append(keyed(button('Review', '', () => go('review-not-now', { reviewAsk: true })), 'review'));
   return box;
 }
 
@@ -108,24 +111,4 @@ function reviewSection(s) {
     if (b.rows.length) sec.append(el('h4', {}, b.title), rowList(b.rows));
   }
   return sec;
-}
-
-// ---- focus across rebuilds (the Edit groups inputs; the Calendar reuses these) ----
-
-export function captureFocus(root) {
-  const a = document.activeElement;
-  if (!a || !root.contains(a) || !a.dataset || !a.dataset.focus) return null;
-  let caret = null;
-  try { caret = [a.selectionStart, a.selectionEnd]; } catch { /* not a text input */ }
-  return { key: a.dataset.focus, caret };
-}
-
-export function restoreFocus(root, focus) {
-  if (!focus) return;
-  const target = [...root.querySelectorAll('[data-focus]')].find((n) => n.dataset.focus === focus.key);
-  if (!target) return;
-  target.focus();
-  if (focus.caret && focus.caret[0] != null) {
-    try { target.setSelectionRange(focus.caret[0], focus.caret[1]); } catch { /* not a text input */ }
-  }
 }

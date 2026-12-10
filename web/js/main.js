@@ -6,7 +6,6 @@ import { createSession } from './session.js';
 import { parseRoute, returnRoute, normalizeHash } from './router.js';
 import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
 import { renderLogin } from './views/login.js';
-import { renderPlaceholder } from './views/placeholder.js';
 import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
 import { renderFees, leaveFees, feesRejected } from './views/fees.js';
 import { renderSheet } from './views/sheet.js';
@@ -14,6 +13,7 @@ import { renderSettings } from './views/settings.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderCalendar } from './views/calendar.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
+import { clearPendingFocus } from './ui/focus.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
 
@@ -24,15 +24,17 @@ const store = createStore();
 const PAGES = {
   dashboard: { title: 'Dashboard' },
   calendar: { title: 'Calendar' },
-  trades: { title: 'Trade logging', plan: 2 },
+  trades: { title: 'Trade logging' },
   fees: { title: 'Fee logging' },
-  sheet: { title: 'Sheet', plan: 2 },
+  sheet: { title: 'Sheet' },
   settings: { title: 'Settings' },
 };
 
 // Latest data, kept in memory so later plans render without a request.
 let data = null;
 let main = null;
+// The page last rendered: a focus key queued on one page must not apply on another.
+let renderedPage = null;
 // The first load failed and there is no cached copy to show.
 let loadFailed = false;
 // Sheet filters, kept in memory so they survive page switches.
@@ -147,6 +149,8 @@ function loadLine() {
 function renderRoute() {
   if (!main) return;
   const { page, id } = parseRoute(location.hash);
+  if (page !== renderedPage) clearPendingFocus();
+  renderedPage = page;
   setActiveNav(page);
   if (page !== 'trades' || data == null) leaveTrades();
   if (page !== 'fees' || data == null) leaveFees();
@@ -180,15 +184,13 @@ function renderRoute() {
     renderCalendar(main, { data, id, today: tradingDate(), navigate });
     return;
   }
-  if (page === 'settings') {
-    renderSettings(main, { data, save: sync.save, store });
-    return;
-  }
-  renderPlaceholder(main, { ...PAGES[page], id });
+  renderSettings(main, { data, save: sync.save, store });
 }
 
 function showLogin(message = null) {
   closeDashExtras();
+  clearPendingFocus();
+  renderedPage = null;
   leaveTrades();
   leaveFees();
   main = null;
@@ -250,8 +252,11 @@ function checkForUpdate() {
     showNotice('A new version of the app is available.', { actionLabel: 'Reload', onAction: () => location.reload() });
   });
 }
+// Coming back to a long-open tab: re-render so "today" (Dashboard, Calendar) is current.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') checkForUpdate();
+  if (document.visibilityState !== 'visible') return;
+  checkForUpdate();
+  renderRoute();
 });
 
 window.addEventListener('hashchange', routeChanged);

@@ -5,11 +5,13 @@ import { periodRange } from '../analytics/periods.js';
 import { periodSummary, breakdown } from '../analytics/pnl.js';
 import { groupIndex, validateBoundaries } from '../analytics/size-groups.js';
 import { reviewStats, reviewScopes } from '../analytics/review.js';
-import { toCents, fromCents, formatSigned, formatNumber, parseNumber } from '../format.js';
+import { toCents, formatNumber, parseNumber } from '../format.js';
 import { formatDateLong } from '../dates.js';
 import { compare } from '../sheet/model.js';
-import { openPositions, openLabel } from '../trades/model.js';
+import { openPositions, openLabel, nameKey, typeLabel, GRADE_NAMES } from '../trades/model.js';
 import { bindNumberInput } from '../ui/number-input.js';
+import { keyed, focusNext, takePendingFocus } from '../ui/focus.js';
+import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
 
 const EMPTY = { today: 'No trades today', week: 'No trades this week', month: 'No trades this month' };
@@ -17,34 +19,11 @@ const NEEDS_MORE = 'Needs a few more trades first';
 const SHARED = 'Shared fees';
 const MAX_BOUNDARIES = 5;
 const GRADE_ORDER = ['Good', 'Medium', 'Bad', 'No grade'];
-const GRADE_NAMES = { green: 'Good', yellow: 'Medium', red: 'Bad' };
 
 const str = (v) => (v == null ? '' : String(v));
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const signOf = (c) => (c > 0 ? 'pos' : c < 0 ? 'neg' : '');
-const signed = (c) => formatSigned(fromCents(c));
 const blank = (v) => v === '' || v == null;
 
-// ---- focus across rebuilds ----
-// Every control carries a data-focus key so the view can put focus back after a rebuild.
-// When a step replaces the focused control, focusNext names the control to focus instead.
-
-let pendingFocus = null;
-
-export function focusNext(key) {
-  pendingFocus = key;
-}
-
-export function takePendingFocus() {
-  const key = pendingFocus;
-  pendingFocus = null;
-  return key;
-}
-
-export function keyed(node, key) {
-  node.dataset.focus = key;
-  return node;
-}
+// ---- focus after removing a boundary ----
 
 // newLength: inputs left after removing input i.
 export function focusAfterRemove(i, newLength) {
@@ -85,16 +64,6 @@ export function countsModel(data, from, to) {
     days: plural(s.tradingDays, 'trading day', 'trading days'),
     longShort: `${long} long · ${short} short`,
   };
-}
-
-// The name a trade is shown under (as the Sheet's Name column); its market when it has none.
-export function nameKey(t) {
-  return str(t.instrument) || str(t.market);
-}
-
-export function typeLabel(type) {
-  const t = str(type).toUpperCase();
-  return t === 'LONG' ? 'Long' : t === 'SHORT' ? 'Short' : str(type);
 }
 
 export function addsOf(t) {
@@ -182,10 +151,6 @@ export function reviewModel(data, today) {
 
 // ---- DOM helpers (used by the cards and the Review panel) ----
 
-export function pnlSpan(text, sign, extra = '') {
-  return el('span', { className: `pnl${sign ? ` pnl-${sign}` : ''}${extra ? ` ${extra}` : ''}` }, text);
-}
-
 export function rowList(rows) {
   const ul = el('ul', { className: 'dash-rows' });
   for (const r of rows) {
@@ -234,11 +199,19 @@ function breakdownCard(id, title, keyOf, labelOf, order) {
 
 const closeEdit = { editingGroups: false, groupDraft: null, groupError: '' };
 
-function sizeKeyOf(boundaries) {
+// Size-group index for a trade (on a boundary goes to the upper group); -1 = No size.
+export const NO_SIZE = -1;
+export function sizeKeyOf(boundaries) {
   return (t) => {
     const size = Number(t.total_size);
-    return blank(t.total_size) || !Number.isFinite(size) ? -1 : groupIndex(size, boundaries);
+    return blank(t.total_size) || !Number.isFinite(size) ? NO_SIZE : groupIndex(size, boundaries);
   };
+}
+
+// The size card's rows: groups in size order, No size last, then Shared fees.
+export function sizeRows(b, labels) {
+  const order = (x, y) => (x.key === NO_SIZE ? 1 : y.key === NO_SIZE ? -1 : x.key - y.key);
+  return breakdownRows(b, (k) => (k === NO_SIZE ? 'No size' : labels[k]), order);
 }
 
 function editGroups(ctx) {
@@ -310,8 +283,7 @@ const sizeCard = {
     else if (isEmpty(ctx)) c.append(hint(emptyText(ctx.period)));
     else {
       const b = breakdown(ctx.data, ctx.range.from, ctx.range.to, sizeKeyOf(g.boundaries));
-      const order = (a, b2) => (a.key === -1 ? 1 : b2.key === -1 ? -1 : a.key - b2.key);
-      c.append(rowList(breakdownRows(b, (k) => (k === -1 ? 'No size' : g.labels[k]), order)));
+      c.append(rowList(sizeRows(b, g.labels)));
     }
     const controls = el('div', { className: 'dash-actions' });
     controls.append(keyed(button('Edit groups', 'link', () => {

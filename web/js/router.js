@@ -11,12 +11,13 @@ export function returnRoute(previousHash, fallback) {
   return fallback;
 }
 
-// The hash to show for a route: a real page's hash as it is, otherwise '#/dashboard' (what an
-// empty or unknown hash renders), so the previous route is always a real one.
+// The hash to show for a route, in its canonical '#/<page>[/<id>]' form ('#dashboard' becomes
+// '#/dashboard'); an empty or unknown hash becomes '#/dashboard' (what it renders), so the
+// previous route is always a real one that returnRoute recognises.
 export function normalizeHash(hash) {
-  const raw = String(hash || '');
-  const page = raw.replace(/^#\/?/, '').split('/')[0];
-  return ROUTES.includes(page) ? raw : '#/dashboard';
+  const [page, id] = String(hash || '').replace(/^#\/?/, '').split('/');
+  if (!ROUTES.includes(page)) return '#/dashboard';
+  return id ? `#/${page}/${id}` : `#/${page}`;
 }
 
 export function parseRoute(hash) {
