@@ -66,17 +66,26 @@ export function renderCalendar(root, { data, id, today, navigate }) {
   const go = (date, key) => {
     if (date === selected && id === date) return;
     focusNext(key);
+    revealPanel = key.startsWith('day:');
     navigate(`#/calendar/${date}`);
   };
 
   const page = el('div', { className: 'calendar' });
   const tile = el('section', { className: 'tile cal-month' });
   tile.append(header(ym, month, selected, go), grid(ym, month, selected, today, go));
-  page.append(tile, dayPanel(data, selected, today));
+  const panel = dayPanel(data, selected, today);
+  page.append(tile, panel);
 
   root.replaceChildren(page);
   restoreAfterRender(root, focus);
+  // The day panel sits below the month: after picking a day, bring its top into view if it is off-screen.
+  if (revealPanel) {
+    revealPanel = false;
+    if (panel.getBoundingClientRect().top > window.innerHeight - 80) panel.scrollIntoView({ block: 'nearest' });
+  }
 }
+
+let revealPanel = false;
 
 function header(ym, month, selected, go) {
   const h = el('div', { className: 'cal-header' });
