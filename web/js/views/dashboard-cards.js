@@ -25,6 +25,32 @@ const signOf = (c) => (c > 0 ? 'pos' : c < 0 ? 'neg' : '');
 const signed = (c) => formatSigned(fromCents(c));
 const blank = (v) => v === '' || v == null;
 
+// ---- focus across rebuilds ----
+// Every control carries a data-focus key so the view can put focus back after a rebuild.
+// When a step replaces the focused control, focusNext names the control to focus instead.
+
+let pendingFocus = null;
+
+export function focusNext(key) {
+  pendingFocus = key;
+}
+
+export function takePendingFocus() {
+  const key = pendingFocus;
+  pendingFocus = null;
+  return key;
+}
+
+export function keyed(node, key) {
+  node.dataset.focus = key;
+  return node;
+}
+
+// newLength: inputs left after removing input i.
+export function focusAfterRemove(i, newLength) {
+  return `boundary:${Math.min(i, newLength - 1)}`;
+}
+
 // ---- pure builders ----
 
 export function emptyText(period) {
@@ -223,24 +249,31 @@ function editGroups(ctx) {
   draft.forEach((value, i) => {
     const row = el('div', { className: 'dash-boundary' });
     const input = el('input', { type: 'text', value, 'aria-label': `Boundary ${i + 1}` });
-    input.dataset.focus = `boundary:${i}`;
+    keyed(input, `boundary:${i}`);
     bindNumberInput(input, { decimals: 0 });
     // Kept in state (not the DOM) so a background re-render does not lose what is typed.
     input.addEventListener('input', () => { draft[i] = input.value; });
     row.append(input);
     if (draft.length > 1) {
-      row.append(button('Remove', 'small', () => setState({ groupDraft: draft.filter((_, j) => j !== i), groupError: '' })));
+      row.append(keyed(button('Remove', 'small', () => {
+        const next = draft.filter((_, j) => j !== i);
+        focusNext(focusAfterRemove(i, next.length));
+        setState({ groupDraft: next, groupError: '' });
+      }), `group-remove:${i}`));
     }
     list.append(row);
   });
   box.append(list);
   if (draft.length < MAX_BOUNDARIES) {
-    box.append(button('Add boundary', 'small', () => setState({ groupDraft: [...draft, ''], groupError: '' })));
+    box.append(keyed(button('Add boundary', 'small', () => {
+      focusNext(`boundary:${draft.length}`);
+      setState({ groupDraft: [...draft, ''], groupError: '' });
+    }), 'group-add'));
   }
   box.append(el('p', { className: 'field-error', role: 'alert' }, state.groupError || ''));
   const actions = el('div', { className: 'dash-actions' });
   actions.append(
-    button('Save groups', 'primary', () => {
+    keyed(button('Save groups', 'primary', () => {
       const values = draft.map((v) => {
         const n = parseNumber(v);
         return typeof n === 'number' && Number.isInteger(n) ? n : NaN;
@@ -252,9 +285,13 @@ function editGroups(ctx) {
       }
       if (!ctx.enqueue('config.set', { key: 'size_groups_manual', value: values.join(',') })) return;
       if (!ctx.enqueue('config.set', { key: 'size_groups_mode', value: 'manual' })) return;
+      focusNext('group-edit');
       setState(closeEdit);
-    }),
-    button('Cancel', '', () => setState(closeEdit)),
+    }), 'group-save'),
+    keyed(button('Cancel', '', () => {
+      focusNext('group-edit');
+      setState(closeEdit);
+    }), 'group-cancel'),
   );
   box.append(actions);
   return box;
@@ -277,15 +314,20 @@ const sizeCard = {
       c.append(rowList(breakdownRows(b, (k) => (k === -1 ? 'No size' : g.labels[k]), order)));
     }
     const controls = el('div', { className: 'dash-actions' });
-    controls.append(button('Edit groups', 'link', () => ctx.setState({
-      editingGroups: true,
-      groupDraft: g.boundaries.length ? g.boundaries.map((x) => formatNumber(x, 0)) : [''],
-      groupError: '',
-    })));
+    controls.append(keyed(button('Edit groups', 'link', () => {
+      focusNext('boundary:0');
+      ctx.setState({
+        editingGroups: true,
+        groupDraft: g.boundaries.length ? g.boundaries.map((x) => formatNumber(x, 0)) : [''],
+        groupError: '',
+      });
+    }), 'group-edit'));
     if (g.mode === 'manual') {
-      controls.append(button('Back to automatic', 'link', () => {
-        ctx.enqueue('config.set', { key: 'size_groups_mode', value: 'auto' });
-      }));
+      controls.append(keyed(button('Back to automatic', 'link', () => {
+        // Set before the write: saving re-renders at once, and this button then goes away.
+        focusNext('group-edit');
+        if (!ctx.enqueue('config.set', { key: 'size_groups_mode', value: 'auto' })) takePendingFocus();
+      }), 'back-auto'));
     }
     c.append(controls);
     return c;
@@ -342,7 +384,7 @@ export const CARDS = [
         const li = el('li');
         li.append(
           el('span', { className: 'panel-text' }, openLabel(trade, daysHeld, ctx.today)),
-          button('Open', 'small', () => ctx.navigate(`#/trades/${encodeURIComponent(trade.id)}`)),
+          keyed(button('Open', 'small', () => ctx.navigate(`#/trades/${encodeURIComponent(trade.id)}`)), `open:${trade.id}`),
         );
         ul.append(li);
       }
@@ -367,7 +409,7 @@ export const CARDS = [
       } else {
         const ul = el('ul', { className: 'dash-latest' });
         for (const r of rows) {
-          const a = el('a', { href: `#/calendar/${r.dateSold}`, className: 'dash-latest-row' });
+          const a = keyed(el('a', { href: `#/calendar/${r.dateSold}`, className: 'dash-latest-row' }), `latest:${r.id}`);
           const dot = el('span', { className: `grade${r.grade ? ` grade-${r.grade}` : ''}` });
           dot.append(el('span', { className: 'swatch', role: 'img', 'aria-label': GRADE_NAMES[r.grade] || 'No grade' }));
           a.append(
@@ -382,7 +424,7 @@ export const CARDS = [
         }
         c.append(ul);
       }
-      c.append(wrap('p', 'dash-footer', el('a', { href: '#/sheet' }, 'Open Sheet')));
+      c.append(wrap('p', 'dash-footer', keyed(el('a', { href: '#/sheet' }, 'Open Sheet'), 'open-sheet')));
       return c;
     },
   },

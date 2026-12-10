@@ -3,7 +3,7 @@
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
 import { periodRange } from '../analytics/periods.js';
 import { sizeGroups } from '../analytics/size-groups.js';
-import { CARDS, reviewModel, rowList, pnlSpan } from './dashboard-cards.js';
+import { CARDS, reviewModel, rowList, pnlSpan, keyed, focusNext, takePendingFocus } from './dashboard-cards.js';
 import { showNotice } from '../ui/notice.js';
 import { el, button } from '../ui/dom.js';
 
@@ -39,13 +39,14 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
   page.append(grid, review(data, today, state, setState));
 
   root.replaceChildren(page);
-  restoreFocus(root, focus);
+  const next = takePendingFocus();
+  restoreFocus(root, next ? { key: next, caret: null } : focus);
 }
 
 function periodSwitch(period, setState) {
   const g = el('div', { className: 'toggle-group dash-period', role: 'group', 'aria-label': 'Period' });
   for (const [value, label] of PERIODS) {
-    const b = button(label, 'toggle', () => setState({ period: value }));
+    const b = keyed(button(label, 'toggle', () => setState({ period: value })), `period:${value}`);
     b.setAttribute('aria-pressed', String(value === period));
     g.append(b);
   }
@@ -55,12 +56,17 @@ function periodSwitch(period, setState) {
 // ---- Review: two deliberate clicks; closed on reload and when leaving the Dashboard ----
 
 function review(data, today, state, setState) {
+  // Each step replaces the clicked button, so focus moves to the next step's main control.
+  const go = (key, patch) => {
+    focusNext(key);
+    setState(patch);
+  };
   const box = el('section', { className: 'dash-review' });
   if (state.reviewOpen) {
     const panel = el('div', { className: 'tile dash-review-panel' });
     panel.append(el('h2', {}, 'Review'));
     for (const s of reviewModel(data, today)) panel.append(reviewSection(s));
-    panel.append(button('Close review', '', () => setState({ reviewOpen: false, reviewAsk: false })));
+    panel.append(keyed(button('Close review', '', () => go('review', { reviewOpen: false, reviewAsk: false })), 'review-close'));
     box.append(panel);
     return box;
   }
@@ -68,14 +74,14 @@ function review(data, today, state, setState) {
     const ask = el('div', { className: 'tile dash-review-ask' });
     const actions = el('div', { className: 'dash-actions' });
     actions.append(
-      button('Open review', 'primary', () => setState({ reviewOpen: true, reviewAsk: false })),
-      button('Not now', '', () => setState({ reviewAsk: false })),
+      keyed(button('Open review', 'primary', () => go('review-close', { reviewOpen: true, reviewAsk: false })), 'review-open'),
+      keyed(button('Not now', '', () => go('review', { reviewAsk: false })), 'review-not-now'),
     );
     ask.append(el('p', {}, REVIEW_ASK), actions);
     box.append(ask);
     return box;
   }
-  box.append(button('Review', '', () => setState({ reviewAsk: true })));
+  box.append(keyed(button('Review', '', () => go('review-open', { reviewAsk: true })), 'review'));
   return box;
 }
 

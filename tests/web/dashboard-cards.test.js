@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   pnlCardModel, countsModel, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
   nameKey, typeLabel, byCountThenLabel, reviewModel, CARDS,
+  focusNext, takePendingFocus, focusAfterRemove,
 } from '../../web/js/views/dashboard-cards.js';
 import { breakdown, breakdownTotal } from '../../web/js/analytics/pnl.js';
 
@@ -180,4 +181,17 @@ test('reviewModel rounds the win-rate percent', () => {
 test('CARDS lists the cards in order', () => {
   assert.deepEqual(CARDS.map((c) => c.id), ['pnl', 'trades', 'long-short', 'open', 'by-name', 'by-type', 'by-size', 'by-adds', 'latest']);
   for (const c of CARDS) assert.equal(typeof c.render, 'function');
+});
+
+test('pending focus is one-shot', () => {
+  assert.equal(takePendingFocus(), null);
+  focusNext('review-open');
+  assert.equal(takePendingFocus(), 'review-open');
+  assert.equal(takePendingFocus(), null);
+});
+
+test('after Remove, focus goes to the input now at that place, or the one before it', () => {
+  assert.equal(focusAfterRemove(0, 2), 'boundary:0');
+  assert.equal(focusAfterRemove(1, 3), 'boundary:1');
+  assert.equal(focusAfterRemove(2, 2), 'boundary:1');
 });
