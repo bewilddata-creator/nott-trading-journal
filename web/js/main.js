@@ -13,6 +13,7 @@ import { renderSheet } from './views/sheet.js';
 import { renderSettings } from './views/settings.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
 import { tradingDate } from './dates.js';
+import { versionFromUrl, newerVersion } from './version.js';
 
 const root = document.getElementById('app');
 const session = createSession();
@@ -208,8 +209,24 @@ function boot() {
   }
 }
 
+// A newer deploy is live: offer a reload (drafts and unsent changes are kept on this device).
+const APP_VERSION = versionFromUrl(import.meta.url);
+let updateOffered = false;
+function checkForUpdate() {
+  if (updateOffered) return;
+  newerVersion(APP_VERSION).then((live) => {
+    if (!live || updateOffered) return;
+    updateOffered = true;
+    showNotice('A new version of the app is available.', { actionLabel: 'Reload', onAction: () => location.reload() });
+  });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForUpdate();
+});
+
 window.addEventListener('hashchange', routeChanged);
 window.addEventListener('online', () => {
   if (main) sync.flush();
 });
 boot();
+checkForUpdate();
