@@ -23,7 +23,7 @@ export function matchesSearch(trade, query) {
 }
 
 // Descending by primary date, then created_at descending; rows without created_at (queued) first.
-function compare(dateKey) {
+export function compare(dateKey) {
   return (a, b) => {
     const da = str(a[dateKey]);
     const db = str(b[dateKey]);

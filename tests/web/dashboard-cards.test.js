@@ -1,0 +1,183 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  pnlCardModel, countsModel, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
+  nameKey, typeLabel, byCountThenLabel, reviewModel, CARDS,
+} from '../../web/js/views/dashboard-cards.js';
+import { breakdown, breakdownTotal } from '../../web/js/analytics/pnl.js';
+
+function trade(id, o = {}) {
+  return {
+    id, status: 'closed', date_opened: '2026-12-01', date_sold: '2026-12-10', profit_loss: 0, type: 'LONG',
+    instrument: 'SOL', market: 'Crypto', grade: '', size_count: 1, total_size: 1000, created_at: '2026-12-10T01:00:00Z', ...o,
+  };
+}
+function fee(id, o = {}) {
+  return { id, date: '2026-12-10', trade_id: '', fee_type: 'funding', amount: 0, ...o };
+}
+const TODAY = '2026-12-10'; // a Thursday
+
+test('P/L card: signed total, range label and carry line', () => {
+  const data = {
+    trades: [trade('a', { profit_loss: 15.6 }), trade('b', { profit_loss: 0.1, date_sold: '2026-12-09' })],
+    fees: [fee('f1', { trade_id: 'a', amount: -3.2 }), fee('f2', { amount: 0.2, date: '2026-12-08' })],
+  };
+  assert.deepEqual(pnlCardModel(data, 'today', TODAY), {
+    empty: '', pl: '+12.40', plSign: 'pos', range: '10 Dec 2026', carry: 'of which carry fees −3.20',
+  });
+  const week = pnlCardModel(data, 'week', TODAY);
+  assert.equal(week.pl, '+12.70');
+  assert.equal(week.range, '6 Dec 2026 – 12 Dec 2026');
+  assert.equal(week.carry, 'of which carry fees −3.00');
+});
+
+test('P/L card: negative total and zero carry', () => {
+  const data = { trades: [trade('a', { profit_loss: -5 })], fees: [] };
+  const m = pnlCardModel(data, 'today', TODAY);
+  assert.equal(m.pl, '−5.00');
+  assert.equal(m.plSign, 'neg');
+  assert.equal(m.carry, 'of which carry fees 0.00');
+});
+
+test('empty-state copy per period', () => {
+  assert.equal(emptyText('today'), 'No trades today');
+  assert.equal(emptyText('week'), 'No trades this week');
+  assert.equal(emptyText('month'), 'No trades this month');
+  const m = pnlCardModel({ trades: [trade('a', { date_sold: '2026-11-01' })], fees: [] }, 'month', TODAY);
+  assert.equal(m.empty, 'No trades this month');
+  assert.equal(m.range, '1 Dec 2026 – 31 Dec 2026');
+});
+
+test('a fee-only period is not empty', () => {
+  const m = pnlCardModel({ trades: [], fees: [fee('f', { amount: -1 })] }, 'today', TODAY);
+  assert.equal(m.empty, '');
+  assert.equal(m.pl, '−1.00');
+});
+
+test('counts: singular and plural', () => {
+  const one = countsModel({ trades: [trade('a', { type: 'SHORT' })], fees: [] }, TODAY, TODAY);
+  assert.deepEqual(one, { empty: false, trades: '1 trade', days: '1 trading day', longShort: '0 long · 1 short' });
+  const many = countsModel({
+    trades: [trade('a'), trade('b', { date_sold: '2026-12-09' }), trade('c', { type: 'SHORT', date_sold: '2026-12-09' }), trade('o', { status: 'open', date_sold: '' })],
+    fees: [],
+  }, '2026-12-06', '2026-12-12');
+  assert.deepEqual(many, { empty: false, trades: '3 trades', days: '2 trading days', longShort: '2 long · 1 short' });
+  const none = countsModel({ trades: [], fees: [] }, TODAY, TODAY);
+  assert.deepEqual(none, { empty: true, trades: '0 trades', days: '0 trading days', longShort: '0 long · 0 short' });
+});
+
+test('adds labels and adds of a trade', () => {
+  assert.equal(addsLabel(0), 'No adds');
+  assert.equal(addsLabel(1), '1 add');
+  assert.equal(addsLabel(2), '2 adds');
+  assert.equal(addsOf({ size_count: 3 }), 2);
+  assert.equal(addsOf({ size_count: 1 }), 0);
+  assert.equal(addsOf({ size_count: 0 }), 0);
+  assert.equal(addsOf({ size_count: '' }), 0);
+  assert.equal(addsOf({}), 0);
+});
+
+test('name key falls back to market; type labels', () => {
+  assert.equal(nameKey({ instrument: 'SOL', market: 'Crypto' }), 'SOL');
+  assert.equal(nameKey({ instrument: '', market: 'Crypto' }), 'Crypto');
+  assert.equal(typeLabel('LONG'), 'Long');
+  assert.equal(typeLabel('SHORT'), 'Short');
+});
+
+test('breakdownRows: Shared fees last and only when non-zero; adds labels in natural order', () => {
+  const data = {
+    trades: [
+      trade('a', { size_count: 3, profit_loss: 1 }),
+      trade('b', { size_count: 1, profit_loss: -2 }),
+      trade('c', { size_count: 2, profit_loss: 0.1 }),
+    ],
+    fees: [fee('s', { amount: 0.2 })],
+  };
+  const b = breakdown(data, TODAY, TODAY, addsOf);
+  const rows = breakdownRows(b, addsLabel, (x, y) => x.key - y.key);
+  assert.deepEqual(rows, [
+    { label: 'No adds', pl: '−2.00', plSign: 'neg', count: 1 },
+    { label: '1 add', pl: '+0.10', plSign: 'pos', count: 1 },
+    { label: '2 adds', pl: '+1.00', plSign: 'pos', count: 1 },
+    { label: 'Shared fees', pl: '+0.20', plSign: 'pos', count: null },
+  ]);
+  assert.equal(breakdownTotal(b), -70);
+
+  const noShared = breakdownRows(breakdown({ trades: data.trades, fees: [] }, TODAY, TODAY, addsOf), addsLabel, (x, y) => x.key - y.key);
+  assert.ok(!noShared.some((r) => r.label === 'Shared fees'));
+  // Shared fees that cancel out to zero are not shown.
+  const zero = breakdownRows(breakdown({ trades: [], fees: [fee('x', { amount: 1 }), fee('y', { amount: -1 })] }, TODAY, TODAY, addsOf), addsLabel);
+  assert.deepEqual(zero, []);
+});
+
+test('breakdownRows: by name is count descending then name; fee-only group has count 0', () => {
+  const data = {
+    trades: [trade('a', { instrument: 'BTC' }), trade('b', { instrument: 'SOL' }), trade('c', { instrument: 'SOL' }), trade('d', { instrument: 'ADA' }),
+      trade('old', { instrument: 'ETH', date_sold: '2026-11-01' })],
+    fees: [fee('f', { trade_id: 'old', amount: -1 })],
+  };
+  const rows = breakdownRows(breakdown(data, TODAY, TODAY, nameKey), (k) => k, byCountThenLabel);
+  assert.deepEqual(rows.map((r) => [r.label, r.count, r.pl]), [['SOL', 2, '0.00'], ['ADA', 1, '0.00'], ['BTC', 1, '0.00'], ['ETH', 0, '−1.00']]);
+  assert.equal(rows[0].plSign, '');
+});
+
+test('latestTrades: newest date_sold first, then created_at, queued first, max n, closed only', () => {
+  const data = {
+    trades: [
+      trade('old', { date_sold: '2026-12-01', created_at: '2026-12-01T01:00:00Z' }),
+      trade('t1', { date_sold: '2026-12-05', created_at: '2026-12-05T01:00:00Z' }),
+      trade('t2', { date_sold: '2026-12-05', created_at: '2026-12-05T03:00:00Z' }),
+      trade('q', { date_sold: '2026-12-05', created_at: undefined }),
+      trade('t3', { date_sold: '2026-12-07', created_at: '2026-12-07T01:00:00Z', grade: 'green', instrument: 'BTC', type: 'SHORT', profit_loss: -3.2 }),
+      trade('open', { status: 'open', date_sold: '' }),
+    ],
+    fees: [],
+  };
+  const rows = latestTrades(data, 3);
+  assert.deepEqual(rows.map((r) => r.id), ['t3', 'q', 't2']);
+  assert.deepEqual(rows[0], {
+    id: 't3', grade: 'green', name: 'BTC Short', date: '7 Dec 2026', dateSold: '2026-12-07', pl: '−3.20', plSign: 'neg',
+  });
+  assert.equal(latestTrades(data, 6).length, 5);
+  assert.deepEqual(latestTrades({ trades: [], fees: [] }, 6), []);
+});
+
+test('reviewModel: win rate copy, singular, dashes and carry lines', () => {
+  const data = {
+    trades: [
+      trade('w', { profit_loss: 5, date_sold: '2026-03-01' }),
+      trade('l', { profit_loss: -2, date_sold: '2025-03-01', grade: 'red' }),
+    ],
+    fees: [fee('f1', { fee_type: 'trading', amount: -1, date: '2026-04-01' }), fee('f2', { fee_type: 'both', amount: -0.5, date: '2026-04-02' })],
+  };
+  const [year, all] = reviewModel(data, TODAY);
+  assert.equal(year.title, 'This year (2026)');
+  assert.equal(year.pl, '+3.50');
+  assert.equal(year.carry, '−1.50');
+  assert.deepEqual(year.carryLines.map((l) => [l.label, l.value]), [['Funding', '0.00'], ['Trading', '−1.00'], ['Not sure', '−0.50']]);
+  assert.equal(year.winRate, 'Win rate 100% (1 win, 0 losses)');
+  assert.equal(year.avgWin, '+5.00');
+  assert.equal(year.avgLoss, '—');
+  assert.equal(all.title, 'All time');
+  assert.equal(all.winRate, 'Win rate 50% (1 win, 1 loss)');
+  assert.equal(all.avgLoss, '−2.00');
+  assert.deepEqual(all.breakdowns.map((b) => b.title), ['By strategy', 'By rule break', 'By grade', 'By market']);
+  const grade = all.breakdowns[2].rows;
+  assert.deepEqual(grade.map((r) => r.label), ['Bad', 'No grade', 'Shared fees']);
+
+  const none = reviewModel({ trades: [], fees: [] }, TODAY)[0];
+  assert.equal(none.winRate, 'Win rate —');
+  assert.equal(none.avgWin, '—');
+});
+
+test('reviewModel rounds the win-rate percent', () => {
+  const trades = [];
+  for (let i = 0; i < 7; i++) trades.push(trade(`w${i}`, { profit_loss: 1 }));
+  for (let i = 0; i < 5; i++) trades.push(trade(`l${i}`, { profit_loss: -1 }));
+  assert.equal(reviewModel({ trades, fees: [] }, TODAY)[0].winRate, 'Win rate 58% (7 wins, 5 losses)');
+});
+
+test('CARDS lists the cards in order', () => {
+  assert.deepEqual(CARDS.map((c) => c.id), ['pnl', 'trades', 'long-short', 'open', 'by-name', 'by-type', 'by-size', 'by-adds', 'latest']);
+  for (const c of CARDS) assert.equal(typeof c.render, 'function');
+});

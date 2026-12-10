@@ -1,0 +1,389 @@
+// Dashboard cards: pure row builders (tested) and the CARDS list the view renders in order.
+// Reordering or removing a card means editing CARDS only.
+// Emotional rules: no win rate, streaks, year or all-time figures on these cards (Review only).
+import { periodRange } from '../analytics/periods.js';
+import { periodSummary, breakdown } from '../analytics/pnl.js';
+import { groupIndex, validateBoundaries } from '../analytics/size-groups.js';
+import { reviewStats, reviewScopes } from '../analytics/review.js';
+import { toCents, fromCents, formatSigned, formatNumber, parseNumber } from '../format.js';
+import { formatDateLong } from '../dates.js';
+import { compare } from '../sheet/model.js';
+import { openPositions, openLabel } from '../trades/model.js';
+import { bindNumberInput } from '../ui/number-input.js';
+import { el, button } from '../ui/dom.js';
+
+const EMPTY = { today: 'No trades today', week: 'No trades this week', month: 'No trades this month' };
+const NEEDS_MORE = 'Needs a few more trades first';
+const SHARED = 'Shared fees';
+const MAX_BOUNDARIES = 5;
+const GRADE_ORDER = ['Good', 'Medium', 'Bad', 'No grade'];
+const GRADE_NAMES = { green: 'Good', yellow: 'Medium', red: 'Bad' };
+
+const str = (v) => (v == null ? '' : String(v));
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const signOf = (c) => (c > 0 ? 'pos' : c < 0 ? 'neg' : '');
+const signed = (c) => formatSigned(fromCents(c));
+const blank = (v) => v === '' || v == null;
+
+// ---- pure builders ----
+
+export function emptyText(period) {
+  return EMPTY[period] || EMPTY.today;
+}
+
+function hasActivity(summary) {
+  return summary.trades.length > 0 || summary.fees.length > 0;
+}
+
+export function pnlCardModel(data, period, today) {
+  const range = periodRange(period, today);
+  const s = periodSummary(data, range.from, range.to);
+  return {
+    empty: hasActivity(s) ? '' : emptyText(period),
+    pl: signed(s.plCents),
+    plSign: signOf(s.plCents),
+    range: range.label,
+    carry: `of which carry fees ${signed(s.carryCents)}`,
+  };
+}
+
+const typeOf = (t) => str(t.type).toUpperCase();
+
+export function countsModel(data, from, to) {
+  const s = periodSummary(data, from, to);
+  const long = s.trades.filter((t) => typeOf(t) === 'LONG').length;
+  const short = s.trades.filter((t) => typeOf(t) === 'SHORT').length;
+  return {
+    empty: !hasActivity(s),
+    trades: plural(s.trades.length, 'trade', 'trades'),
+    days: plural(s.tradingDays, 'trading day', 'trading days'),
+    longShort: `${long} long · ${short} short`,
+  };
+}
+
+// The name a trade is shown under (as the Sheet's Name column); its market when it has none.
+export function nameKey(t) {
+  return str(t.instrument) || str(t.market);
+}
+
+export function typeLabel(type) {
+  const t = str(type).toUpperCase();
+  return t === 'LONG' ? 'Long' : t === 'SHORT' ? 'Short' : str(type);
+}
+
+export function addsOf(t) {
+  const n = Number(t.size_count) - 1;
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+export function addsLabel(n) {
+  return n === 0 ? 'No adds' : plural(n, 'add', 'adds');
+}
+
+export function byCountThenLabel(a, b) {
+  if (a.count !== b.count) return b.count - a.count;
+  const x = str(a.key);
+  const y = str(b.key);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+// Rows of { label, pl, plSign, count }, ordered by `order` (raw rows), then Shared fees
+// (count null) last when non-zero.
+export function breakdownRows(b, labelOf, order) {
+  const raw = order ? [...b.rows].sort(order) : b.rows;
+  const rows = raw.map((r) => ({ label: labelOf(r.key), pl: signed(r.plCents), plSign: signOf(r.plCents), count: r.count }));
+  if (b.sharedCents !== 0) rows.push({ label: SHARED, pl: signed(b.sharedCents), plSign: signOf(b.sharedCents), count: null });
+  return rows;
+}
+
+export function latestTrades(data, n = 6) {
+  return ((data && data.trades) || [])
+    .filter((t) => t.status === 'closed' && !blank(t.date_sold))
+    .sort(compare('date_sold'))
+    .slice(0, n)
+    .map((t) => {
+      const c = blank(t.profit_loss) ? null : toCents(t.profit_loss);
+      return {
+        id: t.id,
+        grade: str(t.grade),
+        name: `${nameKey(t)} ${typeLabel(t.type)}`.trim(),
+        date: formatDateLong(t.date_sold),
+        dateSold: t.date_sold,
+        pl: c === null ? '' : signed(c),
+        plSign: c === null ? '' : signOf(c),
+      };
+    });
+}
+
+function winRateText(s) {
+  if (s.winRate === null) return 'Win rate —';
+  const pct = Math.round(s.winRate * 100);
+  return `Win rate ${pct}% (${plural(s.wins, 'win', 'wins')}, ${plural(s.losses, 'loss', 'losses')})`;
+}
+
+const byGrade = (a, b) => GRADE_ORDER.indexOf(a.key) - GRADE_ORDER.indexOf(b.key);
+const same = (k) => k;
+
+// Review sections: this year, then all time.
+export function reviewModel(data, today) {
+  return reviewScopes(today).map((scope) => {
+    const s = reviewStats(data, scope);
+    return {
+      title: scope.title,
+      pl: signed(s.plCents),
+      plSign: signOf(s.plCents),
+      carry: signed(s.carry.totalCents),
+      carrySign: signOf(s.carry.totalCents),
+      carryLines: [
+        ['Funding', s.carry.fundingCents],
+        ['Trading', s.carry.tradingCents],
+        ['Not sure', s.carry.notSureCents],
+      ].map(([label, c]) => ({ label, value: signed(c), sign: signOf(c) })),
+      winRate: winRateText(s),
+      avgWin: s.avgWinCents === null ? '—' : signed(s.avgWinCents),
+      avgWinSign: s.avgWinCents === null ? '' : signOf(s.avgWinCents),
+      avgLoss: s.avgLossCents === null ? '—' : signed(s.avgLossCents),
+      avgLossSign: s.avgLossCents === null ? '' : signOf(s.avgLossCents),
+      breakdowns: [
+        { title: 'By strategy', rows: breakdownRows(s.byStrategy, same, byCountThenLabel) },
+        { title: 'By rule break', rows: breakdownRows(s.byRuleBreak, same, byCountThenLabel) },
+        { title: 'By grade', rows: breakdownRows(s.byGrade, same, byGrade) },
+        { title: 'By market', rows: breakdownRows(s.byMarket, same, byCountThenLabel) },
+      ],
+    };
+  });
+}
+
+// ---- DOM helpers (used by the cards and the Review panel) ----
+
+export function pnlSpan(text, sign, extra = '') {
+  return el('span', { className: `pnl${sign ? ` pnl-${sign}` : ''}${extra ? ` ${extra}` : ''}` }, text);
+}
+
+export function rowList(rows) {
+  const ul = el('ul', { className: 'dash-rows' });
+  for (const r of rows) {
+    const li = el('li');
+    li.append(
+      el('span', { className: 'dash-label' }, r.label),
+      pnlSpan(r.pl, r.plSign),
+      el('span', { className: 'dash-count' }, r.count == null ? '' : String(r.count)),
+    );
+    ul.append(li);
+  }
+  return ul;
+}
+
+function card(id, title) {
+  const c = el('section', { className: `tile dash-card dash-${id}` });
+  c.append(el('h2', {}, title));
+  return c;
+}
+
+function wrap(tag, className, child) {
+  const node = el(tag, { className });
+  node.append(child);
+  return node;
+}
+
+const hint = (text) => el('p', { className: 'hint' }, text);
+
+function isEmpty(ctx) {
+  return !hasActivity(periodSummary(ctx.data, ctx.range.from, ctx.range.to));
+}
+
+function breakdownCard(id, title, keyOf, labelOf, order) {
+  return {
+    id,
+    render(ctx) {
+      const c = card(id, title);
+      if (isEmpty(ctx)) c.append(hint(emptyText(ctx.period)));
+      else c.append(rowList(breakdownRows(breakdown(ctx.data, ctx.range.from, ctx.range.to, keyOf), labelOf, order)));
+      return c;
+    },
+  };
+}
+
+// ---- position-size card with Edit groups ----
+
+const closeEdit = { editingGroups: false, groupDraft: null, groupError: '' };
+
+function sizeKeyOf(boundaries) {
+  return (t) => {
+    const size = Number(t.total_size);
+    return blank(t.total_size) || !Number.isFinite(size) ? -1 : groupIndex(size, boundaries);
+  };
+}
+
+function editGroups(ctx) {
+  const { state, setState } = ctx;
+  const draft = state.groupDraft || [''];
+  const box = el('div', { className: 'dash-edit-groups' });
+  const list = el('div', { className: 'dash-boundaries' });
+  draft.forEach((value, i) => {
+    const row = el('div', { className: 'dash-boundary' });
+    const input = el('input', { type: 'text', value, 'aria-label': `Boundary ${i + 1}` });
+    input.dataset.focus = `boundary:${i}`;
+    bindNumberInput(input, { decimals: 0 });
+    // Kept in state (not the DOM) so a background re-render does not lose what is typed.
+    input.addEventListener('input', () => { draft[i] = input.value; });
+    row.append(input);
+    if (draft.length > 1) {
+      row.append(button('Remove', 'small', () => setState({ groupDraft: draft.filter((_, j) => j !== i), groupError: '' })));
+    }
+    list.append(row);
+  });
+  box.append(list);
+  if (draft.length < MAX_BOUNDARIES) {
+    box.append(button('Add boundary', 'small', () => setState({ groupDraft: [...draft, ''], groupError: '' })));
+  }
+  box.append(el('p', { className: 'field-error', role: 'alert' }, state.groupError || ''));
+  const actions = el('div', { className: 'dash-actions' });
+  actions.append(
+    button('Save groups', 'primary', () => {
+      const values = draft.map((v) => {
+        const n = parseNumber(v);
+        return typeof n === 'number' && Number.isInteger(n) ? n : NaN;
+      });
+      const error = validateBoundaries(values);
+      if (error) {
+        setState({ groupError: error });
+        return;
+      }
+      if (!ctx.enqueue('config.set', { key: 'size_groups_manual', value: values.join(',') })) return;
+      if (!ctx.enqueue('config.set', { key: 'size_groups_mode', value: 'manual' })) return;
+      setState(closeEdit);
+    }),
+    button('Cancel', '', () => setState(closeEdit)),
+  );
+  box.append(actions);
+  return box;
+}
+
+const sizeCard = {
+  id: 'by-size',
+  render(ctx) {
+    const c = card('by-size', 'By position size');
+    const g = ctx.groups;
+    if (ctx.state.editingGroups) {
+      c.append(editGroups(ctx));
+      return c;
+    }
+    if (g.status !== 'ok') c.append(hint(NEEDS_MORE));
+    else if (isEmpty(ctx)) c.append(hint(emptyText(ctx.period)));
+    else {
+      const b = breakdown(ctx.data, ctx.range.from, ctx.range.to, sizeKeyOf(g.boundaries));
+      const order = (a, b2) => (a.key === -1 ? 1 : b2.key === -1 ? -1 : a.key - b2.key);
+      c.append(rowList(breakdownRows(b, (k) => (k === -1 ? 'No size' : g.labels[k]), order)));
+    }
+    const controls = el('div', { className: 'dash-actions' });
+    controls.append(button('Edit groups', 'link', () => ctx.setState({
+      editingGroups: true,
+      groupDraft: g.boundaries.length ? g.boundaries.map((x) => formatNumber(x, 0)) : [''],
+      groupError: '',
+    })));
+    if (g.mode === 'manual') {
+      controls.append(button('Back to automatic', 'link', () => {
+        ctx.enqueue('config.set', { key: 'size_groups_mode', value: 'auto' });
+      }));
+    }
+    c.append(controls);
+    return c;
+  },
+};
+
+// ---- the cards, in display order ----
+
+export const CARDS = [
+  {
+    id: 'pnl',
+    render(ctx) {
+      const m = pnlCardModel(ctx.data, ctx.period, ctx.today);
+      const c = card('pnl', 'Profit / loss');
+      if (m.empty) {
+        c.append(hint(m.empty), el('p', { className: 'dash-range' }, m.range));
+        return c;
+      }
+      c.append(
+        wrap('p', 'dash-big', pnlSpan(m.pl, m.plSign)),
+        el('p', { className: 'dash-range' }, m.range),
+        el('p', { className: 'dash-carry' }, m.carry),
+      );
+      return c;
+    },
+  },
+  {
+    id: 'trades',
+    render(ctx) {
+      const m = countsModel(ctx.data, ctx.range.from, ctx.range.to);
+      const c = card('trades', 'Trades');
+      if (m.empty) c.append(hint(emptyText(ctx.period)));
+      else c.append(el('p', { className: 'dash-line' }, m.trades), el('p', { className: 'dash-line' }, m.days));
+      return c;
+    },
+  },
+  {
+    id: 'long-short',
+    render(ctx) {
+      const m = countsModel(ctx.data, ctx.range.from, ctx.range.to);
+      const c = card('long-short', 'Long / short');
+      c.append(m.empty ? hint(emptyText(ctx.period)) : el('p', { className: 'dash-line' }, m.longShort));
+      return c;
+    },
+  },
+  {
+    id: 'open',
+    render(ctx) {
+      const positions = openPositions(ctx.data, ctx.today);
+      if (!positions.length) return null;
+      const c = card('open', 'Open positions');
+      const ul = el('ul', { className: 'panel-list' });
+      for (const { trade, daysHeld } of positions) {
+        const li = el('li');
+        li.append(
+          el('span', { className: 'panel-text' }, openLabel(trade, daysHeld, ctx.today)),
+          button('Open', 'small', () => ctx.navigate(`#/trades/${encodeURIComponent(trade.id)}`)),
+        );
+        ul.append(li);
+      }
+      c.append(ul);
+      return c;
+    },
+  },
+  breakdownCard('by-name', 'By name', nameKey, same, byCountThenLabel),
+  breakdownCard('by-type', 'Long against short', (t) => typeLabel(t.type), same, (a, b) => {
+    const rank = (k) => (k === 'Long' ? 0 : k === 'Short' ? 1 : 2);
+    return rank(a.key) - rank(b.key) || byCountThenLabel(a, b);
+  }),
+  sizeCard,
+  breakdownCard('by-adds', 'By number of adds', addsOf, addsLabel, (a, b) => a.key - b.key),
+  {
+    id: 'latest',
+    render(ctx) {
+      const c = card('latest', 'Latest trades');
+      const rows = latestTrades(ctx.data, 6);
+      if (!rows.length) {
+        c.append(hint('No trades yet'));
+      } else {
+        const ul = el('ul', { className: 'dash-latest' });
+        for (const r of rows) {
+          const a = el('a', { href: `#/calendar/${r.dateSold}`, className: 'dash-latest-row' });
+          const dot = el('span', { className: `grade${r.grade ? ` grade-${r.grade}` : ''}` });
+          dot.append(el('span', { className: 'swatch', role: 'img', 'aria-label': GRADE_NAMES[r.grade] || 'No grade' }));
+          a.append(
+            dot,
+            el('span', { className: 'dash-label' }, r.name),
+            el('span', { className: 'dash-date' }, r.date),
+            pnlSpan(r.pl, r.plSign),
+          );
+          const li = el('li');
+          li.append(a);
+          ul.append(li);
+        }
+        c.append(ul);
+      }
+      c.append(wrap('p', 'dash-footer', el('a', { href: '#/sheet' }, 'Open Sheet')));
+      return c;
+    },
+  },
+];

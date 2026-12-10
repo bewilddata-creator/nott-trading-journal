@@ -11,6 +11,7 @@ import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
 import { renderFees, leaveFees, feesRejected } from './views/fees.js';
 import { renderSheet } from './views/sheet.js';
 import { renderSettings } from './views/settings.js';
+import { renderDashboard } from './views/dashboard.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
@@ -20,7 +21,7 @@ const session = createSession();
 const store = createStore();
 
 const PAGES = {
-  dashboard: { title: 'Dashboard', plan: 4 },
+  dashboard: { title: 'Dashboard' },
   calendar: { title: 'Calendar', plan: 4 },
   trades: { title: 'Trade logging', plan: 2 },
   fees: { title: 'Fee logging' },
@@ -38,6 +39,15 @@ const sheetState = { period: 'year', from: '', to: '', year: Number(tradingDate(
 function setSheetState(patch) {
   Object.assign(sheetState, patch);
   renderRoute();
+}
+// Dashboard period, Review and Edit groups state. Review closes on reload and when leaving.
+const dashState = { period: 'today', reviewOpen: false, reviewAsk: false, editingGroups: false, groupDraft: null, groupError: '' };
+function setDashState(patch) {
+  Object.assign(dashState, patch);
+  renderRoute();
+}
+function closeDashExtras() {
+  Object.assign(dashState, { reviewOpen: false, reviewAsk: false, editingGroups: false, groupDraft: null, groupError: '' });
 }
 
 const webAppUrl = pickWebAppUrl(location.hostname, WEB_APP_URLS);
@@ -130,6 +140,7 @@ function renderRoute() {
   setActiveNav(page);
   if (page !== 'trades' || data == null) leaveTrades();
   if (page !== 'fees' || data == null) leaveFees();
+  if (page !== 'dashboard') closeDashExtras();
   if (data == null) {
     const tile = document.createElement('section');
     tile.className = 'tile';
@@ -151,6 +162,10 @@ function renderRoute() {
     renderSheet(main, { data, today: tradingDate(), state: sheetState, setState: setSheetState });
     return;
   }
+  if (page === 'dashboard') {
+    renderDashboard(main, { data, today: tradingDate(), save: sync.save, store, navigate, state: dashState, setState: setDashState });
+    return;
+  }
   if (page === 'settings') {
     renderSettings(main, { data, save: sync.save, store });
     return;
@@ -159,6 +174,7 @@ function renderRoute() {
 }
 
 function showLogin(message = null) {
+  closeDashExtras();
   leaveTrades();
   leaveFees();
   main = null;
