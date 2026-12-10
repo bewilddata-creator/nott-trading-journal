@@ -88,6 +88,10 @@ test('amountEcho', () => {
   assert.equal(amountEcho('−3.2'), 'Paid 3.20 USDT');
   assert.equal(amountEcho('0.85'), 'Received 0.85 USDT');
   assert.equal(amountEcho('1,234.5'), 'Received 1,234.50 USDT');
+  assert.equal(amountEcho('1.005'), 'Received 1.01 USDT');
+  assert.equal(amountEcho('-1.005'), 'Paid 1.01 USDT');
+  assert.equal(amountEcho('0.145'), 'Received 0.15 USDT');
+  assert.equal(amountEcho('2.675'), 'Received 2.68 USDT');
   assert.equal(amountEcho(''), '');
   assert.equal(amountEcho('0'), '');
   assert.equal(amountEcho('0.004'), '');
@@ -121,7 +125,8 @@ test('feeRows', () => {
   assert.equal(rows[3].type, 'Funding');
   assert.equal(rows[3].date, '9 Dec 2026');
   assert.equal(rows[3].note, 'x');
-  assert.ok(rows[3].amountSign !== rows[2].amountSign);
+  assert.deepEqual(rows.map((r) => r.amountSign), ['neg', 'neg', 'pos', 'neg']);
+  assert.equal(feeRows({ trades: [], fees: [{ id: 'z', date: TODAY, trade_id: '', fee_type: 'both', amount: 0 }] }, TODAY)[0].amountSign, '');
 });
 
 test('monthTotal', () => {
@@ -131,5 +136,6 @@ test('monthTotal', () => {
   ];
   assert.equal(monthTotal({ fees }, TODAY), '−5.15');
   assert.equal(monthTotal({ fees: [] }, TODAY), '0.00');
+  assert.equal(monthTotal({ fees: [{ date: TODAY, amount: 1.005 }, { date: TODAY, amount: 0.145 }] }, TODAY), '+1.16');
   assert.equal(monthTotal({ fees: [{ date: '2026-12-01', amount: 0.1 }, { date: '2026-12-02', amount: 0.2 }, { date: '2026-12-03', amount: -0.3 }] }, TODAY), '0.00');
 });

@@ -1,7 +1,7 @@
 const MINUS = '−';
 
 // Round half away from zero at d decimals, avoiding binary-float artefacts (25.555 -> 25.56).
-function roundAbs(abs, d) {
+export function roundAbs(abs, d) {
   if (String(abs).includes('e')) return Number(abs.toFixed(d));
   return Number(Math.round(abs + 'e' + d) + 'e-' + d);
 }

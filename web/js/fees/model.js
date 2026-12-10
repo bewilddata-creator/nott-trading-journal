@@ -1,4 +1,4 @@
-import { formatNumber, formatSigned, formatMin, parseNumber } from '../format.js';
+import { formatNumber, formatSigned, formatMin, parseNumber, roundAbs } from '../format.js';
 import { daysBetween, formatDateLong } from '../dates.js';
 import { isDateString, positionName } from '../trades/model.js';
 
@@ -50,11 +50,16 @@ export function positionOptions(data, today, keepTradeId = '') {
   ];
 }
 
+// Whole cents, rounded half away from zero exactly as formatNumber does (1.005 -> 101).
+function toCents(n) {
+  return Math.round(roundAbs(Math.abs(n), 2) * 100) * Math.sign(n);
+}
+
 // Amount in whole cents, or null when it is not a number or rounds to 0.00.
 function cents(text) {
   const n = parseNumber(text);
   if (!finite(n)) return null;
-  const c = Math.round(Math.abs(n) * 100) * Math.sign(n);
+  const c = toCents(n);
   return c === 0 ? null : c;
 }
 
@@ -113,7 +118,7 @@ export function feeRows(data, today) {
     return {
       id: f.id, date: formatDateLong(f.date), position,
       type: typeLabel.get(f.fee_type) || str(f.fee_type),
-      amount: formatSigned(n), amountSign: n < 0 ? 'neg' : n > 0 ? 'pos' : 'zero',
+      amount: formatSigned(n), amountSign: n < 0 ? 'neg' : n > 0 ? 'pos' : '',
       note: str(f.note)
     };
   });
@@ -125,7 +130,7 @@ export function monthTotal(data, today) {
   for (const f of (data && data.fees) || []) {
     if (str(f.date).slice(0, 7) !== month) continue;
     const n = Number(f.amount);
-    if (Number.isFinite(n)) total += Math.round(n * 100);
+    if (Number.isFinite(n)) total += toCents(n);
   }
   return formatSigned(total / 100);
 }
