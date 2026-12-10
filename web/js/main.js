@@ -8,6 +8,7 @@ import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
 import { renderLogin } from './views/login.js';
 import { renderPlaceholder } from './views/placeholder.js';
 import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
+import { renderFees, leaveFees, feesRejected } from './views/fees.js';
 import { renderSheet } from './views/sheet.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
 import { tradingDate } from './dates.js';
@@ -20,7 +21,7 @@ const PAGES = {
   dashboard: { title: 'Dashboard', plan: 4 },
   calendar: { title: 'Calendar', plan: 4 },
   trades: { title: 'Trade logging', plan: 2 },
-  fees: { title: 'Fee logging', plan: 3 },
+  fees: { title: 'Fee logging' },
   sheet: { title: 'Sheet', plan: 2 },
 };
 
@@ -75,6 +76,7 @@ const sync = createSync({
     }
     // The open edit form must not adopt what the server holds after its write was refused.
     tradesRejected(item, code);
+    feesRejected(item, code);
   },
   onRefreshError: () => {
     if (data != null || loadFailed) return;
@@ -124,6 +126,7 @@ function renderRoute() {
   const { page, id } = parseRoute(location.hash);
   setActiveNav(page);
   if (page !== 'trades' || data == null) leaveTrades();
+  if (page !== 'fees' || data == null) leaveFees();
   if (data == null) {
     const tile = document.createElement('section');
     tile.className = 'tile';
@@ -137,6 +140,10 @@ function renderRoute() {
     renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash) });
     return;
   }
+  if (page === 'fees') {
+    renderFees(main, { data, id, today: tradingDate(), save: sync.save, store, navigate });
+    return;
+  }
   if (page === 'sheet') {
     renderSheet(main, { data, today: tradingDate(), state: sheetState, setState: setSheetState });
     return;
@@ -146,6 +153,7 @@ function renderRoute() {
 
 function showLogin(message = null) {
   leaveTrades();
+  leaveFees();
   main = null;
   renderLogin(root, {
     clientId: OAUTH_CLIENT_ID,

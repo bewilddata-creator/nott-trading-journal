@@ -119,18 +119,18 @@ button.link {
 .notice .dismiss { color: var(--muted); margin-left: auto; }
 
 /* Trade logging page: form left, side panel right; stacks below 900px. */
-.trades-page {
+.trades-page, .fees-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   gap: 12px;
   align-items: start;
 }
-.trades-panel { display: grid; gap: 12px; }
+.trades-panel, .fees-panel { display: grid; gap: 12px; }
 @media (max-width: 900px) {
-  .trades-page { grid-template-columns: minmax(0, 1fr); }
+  .trades-page, .fees-page { grid-template-columns: minmax(0, 1fr); }
 }
 
-.trade-form .form-title { color: var(--text); }
+.trade-form .form-title, .fee-form .form-title { color: var(--text); }
 .form-section { padding: 12px 0; border-top: 1px solid var(--outline); }
 .form-section:first-of-type { border-top: 0; padding-top: 0; }
 .field { display: grid; gap: 4px; margin-bottom: 12px; min-width: 0; }
@@ -201,6 +201,16 @@ button.danger { color: var(--pnl-negative); }
 .pnl { font-family: var(--mono); }
 .pnl-pos { color: var(--pnl-positive); }
 .pnl-neg { color: var(--pnl-negative); }
+
+/* Fee logging list */
+.fee-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.fee-list li { display: grid; gap: 2px; padding-top: 10px; border-top: 1px solid var(--outline); min-width: 0; }
+.fee-list li:first-child { padding-top: 0; border-top: 0; }
+.fee-row-head { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; }
+.fee-date { font: 500 12px/16px var(--mono); }
+.fee-meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.fee-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.fee-list a { justify-self: start; font-size: 12px; color: var(--primary); }
 
 @media (max-width: 480px) {
   .size-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
