@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, ROUTES, returnRoute } from '../../web/js/router.js';
+import { parseRoute, ROUTES, returnRoute, normalizeHash } from '../../web/js/router.js';
 
 test('ROUTES lists the five nav pages in order, then settings', () => {
   assert.deepEqual(ROUTES, ['dashboard', 'calendar', 'trades', 'fees', 'sheet', 'settings']);
@@ -41,4 +41,20 @@ test('returnRoute: empty and unknown hashes give the fallback, not the dashboard
   assert.equal(returnRoute(undefined, '#/fees'), '#/fees');
   assert.equal(returnRoute('#/nonsense', '#/trades'), '#/trades');
   assert.equal(returnRoute('#/', '#/fees'), '#/fees');
+});
+
+test('normalizeHash: empty and unknown hashes become #/dashboard, real routes are kept', () => {
+  assert.equal(normalizeHash(''), '#/dashboard');
+  assert.equal(normalizeHash(undefined), '#/dashboard');
+  assert.equal(normalizeHash('#'), '#/dashboard');
+  assert.equal(normalizeHash('#/'), '#/dashboard');
+  assert.equal(normalizeHash('#/nonsense'), '#/dashboard');
+  assert.equal(normalizeHash('#/dashboard'), '#/dashboard');
+  assert.equal(normalizeHash('#/calendar/2026-12-05'), '#/calendar/2026-12-05');
+  assert.equal(normalizeHash('#/trades/abc'), '#/trades/abc');
+  assert.equal(normalizeHash('#/sheet'), '#/sheet');
+});
+
+test('a normalised Dashboard hash returns to the Dashboard', () => {
+  assert.equal(returnRoute(normalizeHash(''), '#/trades'), '#/dashboard');
 });

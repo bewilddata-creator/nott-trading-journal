@@ -3,7 +3,7 @@ import { createApi } from './api.js';
 import { createStore } from './store.js';
 import { createSync } from './sync.js';
 import { createSession } from './session.js';
-import { parseRoute, returnRoute } from './router.js';
+import { parseRoute, returnRoute, normalizeHash } from './router.js';
 import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
 import { renderLogin } from './views/login.js';
 import { renderPlaceholder } from './views/placeholder.js';
@@ -99,10 +99,19 @@ const sync = createSync({
   },
 });
 
+// An empty or unknown hash shows the Dashboard; write '#/dashboard' in its place (no new
+// history entry) so the route an edit came from is always a real one.
+function normalizeLocation() {
+  const hash = normalizeHash(location.hash);
+  if (hash !== location.hash) history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
+}
+
 // The route before the current one, so an edit can go back where it came from.
+normalizeLocation();
 let currentHash = location.hash;
 let previousHash = '';
 function routeChanged() {
+  normalizeLocation();
   if (location.hash !== currentHash) {
     previousHash = currentHash;
     currentHash = location.hash;

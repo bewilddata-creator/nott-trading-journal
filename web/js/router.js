@@ -11,6 +11,14 @@ export function returnRoute(previousHash, fallback) {
   return fallback;
 }
 
+// The hash to show for a route: a real page's hash as it is, otherwise '#/dashboard' (what an
+// empty or unknown hash renders), so the previous route is always a real one.
+export function normalizeHash(hash) {
+  const raw = String(hash || '');
+  const page = raw.replace(/^#\/?/, '').split('/')[0];
+  return ROUTES.includes(page) ? raw : '#/dashboard';
+}
+
 export function parseRoute(hash) {
   const [page, id] = String(hash || '').replace(/^#\/?/, '').split('/');
   if (!ROUTES.includes(page)) return { page: 'dashboard', id: null };
