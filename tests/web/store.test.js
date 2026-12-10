@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, mergeConfirmed } from '../../web/js/store.js';
+import { createStore, mergeConfirmed, updateListValues } from '../../web/js/store.js';
 
 function fakeStorage() {
   const m = new Map();
@@ -271,4 +271,102 @@ test('mergeConfirmed tolerates missing arrays and a result without sizes', () =>
   const out = mergeConfirmed({ version: 1 }, 'trade.save', { id: 'a' }, { id: 'a', updated_at: 'U' });
   assert.deepEqual(out.trades, [{ id: 'a', updated_at: 'U' }]);
   assert.deepEqual(out.sizes, []);
+});
+
+test('applyQueue keeps a queued fee\'s created_at from the cached row and drops base_updated_at', () => {
+  const s = createStore(fakeStorage());
+  s.enqueue({ action: 'fee.save', payload: { id: 'f1', amount: 20, base_updated_at: 'x' } });
+  s.enqueue({ action: 'fee.save', payload: { id: 'f9', amount: 5, base_updated_at: 'y' } });
+  const data = { ...serverData(), fees: [{ id: 'f1', amount: 10, created_at: 'c1', updated_at: 'u1' }] };
+  const out = s.applyQueue(data);
+  assert.deepEqual(out.fees[0], { id: 'f1', amount: 20, created_at: 'c1', updated_at: 'u1' });
+  assert.deepEqual(out.fees[1], { id: 'f9', amount: 5 });
+});
+
+test('rebaseQueue rebases a queued fee.save and fee.delete for the same id', () => {
+  const s = createStore(fakeStorage());
+  s.enqueue({ action: 'fee.save', payload: { id: 'f1', base_updated_at: 'a' } });
+  s.enqueue({ action: 'fee.delete', payload: { id: 'f1', base_updated_at: 'a' } });
+  s.rebaseQueue('f1', 'b');
+  assert.deepEqual(s.queue().map((i) => i.payload.base_updated_at), ['b', 'b']);
+});
+
+test('mergeConfirmed upserts a saved fee and removes a deleted one', () => {
+  const data = serverData();
+  const row = { id: 'f1', amount: 11, updated_at: 'u2' };
+  const saved = mergeConfirmed(data, 'fee.save', { id: 'f1' }, row);
+  assert.deepEqual(saved.fees, [row]);
+  assert.equal(mergeConfirmed(data, 'fee.save', {}, { id: 'f1' }), data);
+  assert.deepEqual(mergeConfirmed(data, 'fee.delete', { id: 'f1' }, { id: 'f1' }).fees, []);
+  assert.deepEqual(mergeConfirmed(data, 'fee.delete', { id: 'f1' }, {}).fees, []);
+});
+
+test('applyQueue removes a deleted fee', () => {
+  const s = createStore(fakeStorage());
+  s.enqueue({ action: 'fee.delete', payload: { id: 'f1' } });
+  assert.deepEqual(s.applyQueue(serverData()).fees, []);
+});
+
+function sampleLists() {
+  return [
+    { list: 'market', value: 'FX', parent: '', active: true, sort: 1 },
+    { list: 'market', value: 'Gold', parent: '', active: true, sort: 2 },
+    { list: 'instrument', value: 'EURUSD', parent: 'FX', active: true, sort: 1 },
+    { list: 'instrument', value: 'GBPUSD', parent: 'fx', active: true, sort: 2 },
+    { list: 'instrument', value: 'XAUUSD', parent: 'Gold', active: true, sort: 3 },
+    { list: 'strategy', value: 'A', parent: '', active: true, sort: 1 },
+    { list: 'strategy', value: 'B', parent: '', active: true, sort: 2 },
+    { list: 'strategy', value: 'C', parent: '', active: true, sort: 3 },
+  ];
+}
+const strategies = (l) => l.filter((r) => r.list === 'strategy').map((r) => `${r.value}:${r.sort}`);
+
+test('updateListValues renames a value, case-only change allowed, duplicate ignored', () => {
+  const l = sampleLists();
+  assert.equal(updateListValues(l, { list: 'strategy', value: ' a ', new_value: 'Alpha' })[5].value, 'Alpha');
+  assert.equal(updateListValues(l, { list: 'strategy', value: 'A', new_value: 'a' })[5].value, 'a');
+  assert.deepEqual(updateListValues(l, { list: 'strategy', value: 'A', new_value: 'b' }), l);
+  assert.equal(l[5].value, 'A');
+});
+
+test('updateListValues renaming a market renames its instruments parents', () => {
+  const out = updateListValues(sampleLists(), { list: 'market', value: 'FX', new_value: 'Forex' });
+  assert.equal(out[0].value, 'Forex');
+  assert.deepEqual(out.filter((r) => r.list === 'instrument').map((r) => r.parent), ['Forex', 'Forex', 'Gold']);
+});
+
+test('updateListValues hides and shows a value', () => {
+  const out = updateListValues(sampleLists(), { list: 'strategy', value: 'B', active: false });
+  assert.equal(out[6].active, false);
+});
+
+test('updateListValues moves to a position and renumbers; clamps', () => {
+  assert.deepEqual(strategies(updateListValues(sampleLists(), { list: 'strategy', value: 'C', sort: 1 })), ['A:2', 'B:3', 'C:1']);
+  assert.deepEqual(strategies(updateListValues(sampleLists(), { list: 'strategy', value: 'A', sort: 99 })), ['A:3', 'B:1', 'C:2']);
+  const messy = sampleLists();
+  messy[5].sort = 5; messy[7].sort = 5;
+  assert.deepEqual(strategies(updateListValues(messy, { list: 'strategy', value: 'B', sort: 2 })), ['A:1', 'B:2', 'C:3']);
+});
+
+test('updateListValues leaves lists unchanged for unknown values and bad input', () => {
+  const l = sampleLists();
+  assert.deepEqual(updateListValues(l, { list: 'strategy', value: 'Nope', active: false }), l);
+  assert.deepEqual(updateListValues(l, { list: 'bogus', value: 'A', active: false }), l);
+  assert.deepEqual(updateListValues(undefined, { list: 'strategy', value: 'A', active: false }), []);
+});
+
+test('applyQueue applies list.update and config.set', () => {
+  const s = createStore(fakeStorage());
+  s.enqueue({ action: 'list.update', payload: { list: 'strategy', value: 'A', active: false } });
+  s.enqueue({ action: 'config.set', payload: { key: 'size_groups_manual', value: '10, 20 , 30' } });
+  s.enqueue({ action: 'config.set', payload: { key: 'size_groups_mode', value: 'manual' } });
+  const out = s.applyQueue({ ...serverData(), lists: sampleLists(), config: { size_groups_mode: 'auto' } });
+  assert.equal(out.lists[5].active, false);
+  assert.deepEqual(out.config, { size_groups_mode: 'manual', size_groups_manual: '10,20,30' });
+});
+
+test('mergeConfirmed replaces lists and config from results', () => {
+  const lists = [{ list: 'market', value: 'FX' }];
+  assert.deepEqual(mergeConfirmed(serverData(), 'list.update', {}, { lists }).lists, lists);
+  assert.deepEqual(mergeConfirmed(serverData(), 'config.set', {}, { config: { a: '1' } }).config, { a: '1' });
 });

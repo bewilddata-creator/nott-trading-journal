@@ -40,6 +40,81 @@ function addListValue(data, { list, value, parent }) {
   return { ...data, lists: [...rows, { list, value: trimmed, parent: parent || '', active: true, sort: max + 1 }] };
 }
 
+const LIST_NAMES = ['strategy', 'instrument', 'market'];
+const TEXT_MAX = 60; // backend TRADE_RULES.textMax
+const norm = (v) => String(v ?? '').trim().toLowerCase();
+
+// Mirrors the backend's list.update (listUpdate_). Never throws; anything the
+// backend would reject leaves the lists unchanged.
+export function updateListValues(lists, payload) {
+  const rows = Array.isArray(lists) ? lists : [];
+  const p = payload || {};
+  if (!LIST_NAMES.includes(p.list)) return rows;
+  if (typeof p.value !== 'string' || p.value.trim() === '') return rows;
+  const has = (k) => p[k] !== undefined && p[k] !== null;
+  let newValue = null;
+  if (has('new_value')) {
+    if (typeof p.new_value !== 'string') return rows;
+    newValue = p.new_value.trim();
+    if (newValue === '' || newValue.length > TEXT_MAX) return rows;
+  }
+  if (has('active') && typeof p.active !== 'boolean') return rows;
+  if (has('sort') && !(Number.isInteger(p.sort) && p.sort >= 1)) return rows;
+  if (newValue === null && !has('active') && !has('sort')) return rows;
+
+  const out = rows.map((r) => (r && typeof r === 'object' ? { ...r } : r));
+  const inList = out.filter((r) => r && r.list === p.list);
+  const key = norm(p.value);
+  const target = inList.find((r) => norm(r.value) === key);
+  if (!target) return rows;
+  if (newValue !== null) {
+    const newKey = newValue.toLowerCase();
+    if (inList.some((r) => r !== target && norm(r.value) === newKey)) return rows;
+    const oldName = String(target.value ?? '').trim();
+    if (p.list === 'market' && oldName !== newValue) {
+      for (const r of out) {
+        if (r && r.list === 'instrument' && norm(r.parent) === oldName.toLowerCase()) r.parent = newValue;
+      }
+    }
+    target.value = newValue;
+  }
+  if (has('active')) target.active = p.active;
+  if (has('sort')) {
+    const ordered = inList
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => {
+        const sa = typeof a.r.sort === 'number' ? a.r.sort : Infinity;
+        const sb = typeof b.r.sort === 'number' ? b.r.sort : Infinity;
+        return sa === sb ? a.i - b.i : sa < sb ? -1 : 1;
+      })
+      .map((o) => o.r)
+      .filter((r) => r !== target);
+    ordered.splice(Math.min(p.sort, ordered.length + 1) - 1, 0, target);
+    ordered.forEach((r, i) => { r.sort = i + 1; });
+  }
+  return out;
+}
+
+// Mirrors the backend's configValue_: the normalised value, or null when invalid.
+function configValue(key, raw) {
+  if (typeof raw === 'number') raw = String(raw);
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  if (key === 'size_groups_mode') return v === 'auto' || v === 'manual' ? v : null;
+  if (key !== 'size_groups_manual') return null;
+  const parts = v.split(',');
+  if (parts.length > 5) return null;
+  let prev = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const t = parts[i].trim();
+    if (!/^\d+(\.\d+)?$/.test(t)) return null;
+    if (!(Number(t) > prev)) return null;
+    prev = Number(t);
+    parts[i] = t;
+  }
+  return parts.join(',');
+}
+
 function applyItem(data, { action, payload }) {
   switch (action) {
     case 'trade.save': {
@@ -64,12 +139,23 @@ function applyItem(data, { action, payload }) {
         trades: data.trades.filter((t) => t.id !== payload.id),
         sizes: data.sizes.filter((s) => s.trade_id !== payload.id),
       };
-    case 'fee.save':
-      return { ...data, fees: upsert(data.fees, { ...payload }) };
+    case 'fee.save': {
+      const { base_updated_at, ...fee } = payload;
+      const existing = data.fees.find((f) => f.id === fee.id);
+      if (existing) for (const k of ['created_at', 'updated_at']) if (k in existing) fee[k] = existing[k];
+      return { ...data, fees: upsert(data.fees, fee) };
+    }
     case 'fee.delete':
       return { ...data, fees: data.fees.filter((f) => f.id !== payload.id) };
     case 'list.add':
       return addListValue(data, payload);
+    case 'list.update':
+      return { ...data, lists: updateListValues(data.lists, payload) };
+    case 'config.set': {
+      const value = configValue(payload.key, payload.value);
+      if (value === null) return data;
+      return { ...data, config: { ...(data.config || {}), [payload.key]: value } };
+    }
     default:
       return data;
   }
@@ -103,8 +189,19 @@ export function mergeConfirmed(data, action, payload, result) {
         sizes: (data.sizes || []).filter((s) => s.trade_id !== id),
       };
     }
+    case 'fee.save':
+      if (typeof result.id !== 'string' || !result.updated_at) return data;
+      return { ...data, fees: upsert(data.fees || [], result) };
+    case 'fee.delete': {
+      const id = typeof result.id === 'string' ? result.id : payload?.id;
+      if (typeof id !== 'string') return data;
+      return { ...data, fees: (data.fees || []).filter((f) => f.id !== id) };
+    }
     case 'list.add':
+    case 'list.update':
       return Array.isArray(result.lists) ? { ...data, lists: result.lists } : data;
+    case 'config.set':
+      return result.config && typeof result.config === 'object' ? { ...data, config: result.config } : data;
     default:
       return data;
   }
