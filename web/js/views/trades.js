@@ -298,7 +298,7 @@ function onCancel() {
 function onDelete() {
   const n = linkedFeeCount(v.ctx.data, v.form.id);
   if (n > 0) {
-    showNotice(NOTICE_COPY.hasFeesCount(n));
+    v.actionMsgEl.textContent = NOTICE_COPY.hasFeesCount(n);
     return;
   }
   if (!confirm('Delete this trade?')) return;

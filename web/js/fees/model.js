@@ -74,13 +74,16 @@ export function validateFee(form, data) {
   return e;
 }
 
+// The part of the closing-day warning that is shown as an alert (red).
+export const COUNTED_TWICE = 'This fee may be counted twice.';
+
 export function feeWarning(form, data) {
   if (!form.position || form.position === SHARED || !isDateString(form.date)) return '';
   const t = trades(data).find((x) => x.id === form.position);
   if (!t) return '';
   if (form.date < t.date_opened) return 'This is before the position was opened';
   if (t.status === 'closed' && isDateString(t.date_sold) && form.date >= t.date_sold) {
-    return "The closing day's fees are already in the trade's profit/loss. This fee may be counted twice.";
+    return `The closing day's fees are already in the trade's profit/loss. ${COUNTED_TWICE}`;
   }
   return '';
 }

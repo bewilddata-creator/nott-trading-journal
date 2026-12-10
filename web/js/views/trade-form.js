@@ -91,10 +91,12 @@ export function mountForm(view) {
   if (!f.isNew) actions.append(button('Delete trade', 'danger', v.onDelete));
   v.savedEl = el('span', { className: 'saved', role: 'status' });
   actions.append(v.savedEl);
+  // Messages about the buttons (e.g. why Delete was refused) show right under them.
+  v.actionMsgEl = el('p', { className: 'form-alert alert-text', role: 'alert' });
 
   v.formHost.replaceChildren(
     el('h2', { className: 'form-title' }, f.isNew ? 'Log a trade' : 'Edit trade'),
-    position, sizes, numbers, plan, feelings, grade, actions);
+    position, sizes, numbers, plan, feelings, grade, actions, v.actionMsgEl);
   refreshSelects();
   v.renderErrors();
 }

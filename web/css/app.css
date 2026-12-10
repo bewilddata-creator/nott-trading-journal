@@ -194,6 +194,10 @@ button.danger { color: var(--pnl-negative); }
 
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 12px; border-top: 1px solid var(--outline); }
 .saved { font: 500 12px/16px var(--mono); color: var(--primary); }
+/* Warnings that need attention (Nott's request, 10 Dec 2026): red text, no other effect. */
+.alert-text { color: #F27B7B; }
+.form-alert { margin: 8px 0 0; font-size: 13px; }
+.form-alert:empty { display: none; }
 
 .panel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .panel-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; }

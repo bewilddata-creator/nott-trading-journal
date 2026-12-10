@@ -2,7 +2,7 @@
 // Same lifecycle as Trade logging (views/trades.js): the form is built once per route
 // visit; later data only refreshes the position options, the hints and the list.
 import {
-  FEE_TYPES, SHARED, emptyFee, fromFee, positionOptions, validateFee, feeWarning, amountEcho,
+  FEE_TYPES, SHARED, emptyFee, fromFee, positionOptions, validateFee, feeWarning, amountEcho, COUNTED_TWICE,
   toFeePayload, feeRows, monthTotal,
 } from '../fees/model.js';
 import { editSyncAction } from '../trades/model.js';
@@ -302,7 +302,12 @@ function refreshPositions() {
 }
 
 function renderHints() {
-  v.warningEl.textContent = feeWarning(v.form, v.ctx.data);
+  const warning = feeWarning(v.form, v.ctx.data);
+  if (warning.endsWith(COUNTED_TWICE)) {
+    v.warningEl.replaceChildren(warning.slice(0, -COUNTED_TWICE.length), el('span', { className: 'alert-text' }, COUNTED_TWICE));
+  } else {
+    v.warningEl.textContent = warning;
+  }
   v.echoEl.textContent = amountEcho(v.form.amount);
 }
 
