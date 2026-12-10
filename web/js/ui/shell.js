@@ -46,9 +46,12 @@ export function renderShell(root, { email, onSignOut, onRetry }) {
   const status = el('span', { className: 'status', id: 'status' });
   status.setAttribute('role', 'status');
   const account = el('div', { className: 'account' });
+  // Settings sits with the account controls, not in the main nav, but is marked the same way.
+  links.settings = el('a', { href: '#/settings', className: 'settings-link' }, 'Settings');
   account.append(
     status,
     el('span', { className: 'email' }, email || ''),
+    links.settings,
     Object.assign(el('button', { type: 'button' }, 'Sign out'), { onclick: onSignOut }),
   );
 

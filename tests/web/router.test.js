@@ -2,8 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRoute, ROUTES, returnRoute } from '../../web/js/router.js';
 
-test('ROUTES lists the five pages in nav order', () => {
-  assert.deepEqual(ROUTES, ['dashboard', 'calendar', 'trades', 'fees', 'sheet']);
+test('ROUTES lists the five nav pages in order, then settings', () => {
+  assert.deepEqual(ROUTES, ['dashboard', 'calendar', 'trades', 'fees', 'sheet', 'settings']);
+});
+
+test('#/settings parses to the settings page', () => {
+  assert.deepEqual(parseRoute('#/settings'), { page: 'settings', id: null });
 });
 
 test('parseRoute maps hashes to page and id', () => {

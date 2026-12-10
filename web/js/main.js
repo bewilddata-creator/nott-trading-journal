@@ -10,6 +10,7 @@ import { renderPlaceholder } from './views/placeholder.js';
 import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
 import { renderFees, leaveFees, feesRejected } from './views/fees.js';
 import { renderSheet } from './views/sheet.js';
+import { renderSettings } from './views/settings.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
 import { tradingDate } from './dates.js';
 
@@ -23,6 +24,7 @@ const PAGES = {
   trades: { title: 'Trade logging', plan: 2 },
   fees: { title: 'Fee logging' },
   sheet: { title: 'Sheet', plan: 2 },
+  settings: { title: 'Settings' },
 };
 
 // Latest data, kept in memory so later plans render without a request.
@@ -146,6 +148,10 @@ function renderRoute() {
   }
   if (page === 'sheet') {
     renderSheet(main, { data, today: tradingDate(), state: sheetState, setState: setSheetState });
+    return;
+  }
+  if (page === 'settings') {
+    renderSettings(main, { data, save: sync.save, store });
     return;
   }
   renderPlaceholder(main, { ...PAGES[page], id });

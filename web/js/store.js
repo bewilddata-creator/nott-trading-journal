@@ -33,7 +33,12 @@ function addListValue(data, { list, value, parent }) {
   let max = 0;
   for (const r of rows) {
     if (!r || r.list !== list) continue;
-    if (String(r.value ?? '').trim().toLowerCase() === key) return { ...data, lists: rows };
+    if (String(r.value ?? '').trim().toLowerCase() === key) {
+      // Like the backend: an existing value is kept, and shown again if it was hidden.
+      const shown = r.active === true || String(r.active).toUpperCase() === 'TRUE';
+      if (shown) return { ...data, lists: rows };
+      return { ...data, lists: rows.map((x) => (x === r ? { ...r, active: true } : x)) };
+    }
     const sort = Number(r.sort);
     if (Number.isFinite(sort) && sort > max) max = sort;
   }

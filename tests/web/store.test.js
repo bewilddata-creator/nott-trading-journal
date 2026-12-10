@@ -209,6 +209,15 @@ test('applyQueue does not add a list value that exists in another case', () => {
   assert.equal(s.applyQueue(data).lists.length, 1);
 });
 
+test('applyQueue list.add re-shows a hidden value that exists in another case', () => {
+  const s = createStore(fakeStorage());
+  const hidden = { list: 'strategy', value: 'Breakout', parent: '', active: false, sort: 1 };
+  const data = { ...serverData(), lists: [hidden] };
+  s.enqueue({ action: 'list.add', payload: { list: 'strategy', value: 'breakout' } });
+  assert.deepEqual(s.applyQueue(data).lists, [{ ...hidden, active: true }]);
+  assert.equal(hidden.active, false);
+});
+
 test('applyQueue list.add works when lists is absent', () => {
   const s = createStore(fakeStorage());
   s.enqueue({ action: 'list.add', payload: { list: 'market', value: 'FX' } });
