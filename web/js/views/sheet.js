@@ -8,7 +8,7 @@ import { formatNumber } from '../format.js';
 import { el } from '../ui/dom.js';
 
 const COLUMNS = [
-  'Name', 'Date sold', 'Type', 'Total size', 'Qty', 'Total vol', 'Days held', 'Net', 'Profit / loss', 'Carry fees',
+  'Name', 'Date sold', 'Type', 'Total size', 'Qty', 'Total vol', 'Days held', 'Net P&L', 'Profit / loss', 'Carry fees',
   'Strategy', 'Rule break?', 'Entry (avg)', 'Exit', 'Before going in', 'During the position', 'After closing', 'Grade', 'Edit',
 ];
 const NUMERIC = new Set([3, 4, 5, 6, 7, 8, 9, 12, 13]);
