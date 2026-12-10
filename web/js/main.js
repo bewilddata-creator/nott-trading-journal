@@ -258,6 +258,9 @@ document.addEventListener('visibilitychange', () => {
   checkForUpdate();
   renderRoute();
 });
+// A tab that never goes hidden (its own window, a second screen) still hears about new versions.
+window.addEventListener('focus', checkForUpdate);
+setInterval(checkForUpdate, 5 * 60 * 1000);
 
 window.addEventListener('hashchange', routeChanged);
 window.addEventListener('online', () => {
