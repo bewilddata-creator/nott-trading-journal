@@ -1,29 +1,35 @@
 // Settings page model (pure): the Lists groups, reorder targets and rename checks.
 
 const TEXT_MAX = 60; // backend TRADE_RULES.textMax
-const LISTS = ['market', 'instrument', 'strategy'];
 const str = (v) => String(v ?? '').trim();
 const norm = (v) => str(v).toLowerCase();
 // Same rule as the store and backend: a non-number sort goes last.
 const sortKey = (r) => (typeof r.sort === 'number' && Number.isFinite(r.sort) ? r.sort : Infinity);
 
-const usable = (r) => !!r && typeof r === 'object' && LISTS.includes(r.list) && str(r.value) !== '';
+const inList = (r, list) => !!r && typeof r === 'object' && r.list === list;
+const shown = (r) => str(r.value) !== '';
 
-function display(rows) {
-  return rows
-    .map((r) => ({ list: r.list, value: str(r.value), parent: str(r.parent), active: r.active, sort: r.sort }))
+// Every row of `list` in the backend's order: sort ascending (a non-number sort last), then
+// row order. Blank-value rows are included, because the backend counts them in positions.
+function ordered(lists, list) {
+  return (Array.isArray(lists) ? lists : [])
+    .filter((r) => inList(r, list))
+    .map((r, i) => ({ r, i }))
     .sort((a, b) => {
-      const sa = sortKey(a);
-      const sb = sortKey(b);
-      if (sa !== sb) return sa < sb ? -1 : 1;
-      return a.value < b.value ? -1 : a.value > b.value ? 1 : 0;
-    });
+      const sa = sortKey(a.r);
+      const sb = sortKey(b.r);
+      return sa === sb ? a.i - b.i : sa < sb ? -1 : 1;
+    })
+    .map((o) => o.r);
 }
+
+const display = (lists, list) => ordered(lists, list)
+  .filter(shown)
+  .map((r) => ({ list: r.list, value: str(r.value), parent: str(r.parent), active: r.active, sort: r.sort }));
 
 // { markets, namesByMarket: [{ market, rows }], strategies }, hidden rows included.
 export function listGroups(lists) {
-  const rows = (Array.isArray(lists) ? lists : []).filter(usable);
-  const of = (list) => display(rows.filter((r) => r.list === list));
+  const of = (list) => display(lists, list);
   const markets = of('market');
   const names = of('instrument');
   const namesByMarket = markets.map((m) => ({
@@ -46,22 +52,18 @@ export function listGroups(lists) {
 // names the same market) in direction dir (-1 up, +1 down); null when there is none.
 // Positions count the whole list in the backend's order: sort, then row order.
 export function moveTarget(lists, list, value, dir) {
-  const ordered = (Array.isArray(lists) ? lists : [])
-    .filter((r) => usable(r) && r.list === list)
-    .map((r, i) => ({ r, i }))
-    .sort((a, b) => {
-      const sa = sortKey(a.r);
-      const sb = sortKey(b.r);
-      return sa === sb ? a.i - b.i : sa < sb ? -1 : 1;
-    })
-    .map((o) => o.r);
-  const at = ordered.findIndex((r) => norm(r.value) === norm(value));
-  if (at < 0 || (dir !== -1 && dir !== 1)) return null;
-  const sameGroup = (r) => list !== 'instrument' || norm(r.parent) === norm(ordered[at].parent);
-  for (let j = at + dir; j >= 0 && j < ordered.length; j += dir) {
+  if (dir !== -1 && dir !== 1 || str(value) === '') return null;
+  const rows = ordered(lists, list);
+  // Like the backend, the first matching row in sheet order is the one that moves.
+  const target = (Array.isArray(lists) ? lists : []).find((r) => inList(r, list) && norm(r.value) === norm(value));
+  const at = rows.indexOf(target);
+  if (at < 0) return null;
+  // The neighbour is the next row on screen: a shown value in the same group.
+  const sameGroup = (r) => shown(r) && (list !== 'instrument' || norm(r.parent) === norm(target.parent));
+  for (let j = at + dir; j >= 0 && j < rows.length; j += dir) {
     // Taking the value out and putting it at the neighbour's index lands it just past the
     // neighbour in either direction.
-    if (sameGroup(ordered[j])) return j + 1;
+    if (sameGroup(rows[j])) return j + 1;
   }
   return null;
 }
@@ -73,6 +75,6 @@ export function validateRename(lists, list, value, newValue) {
   if (next.length > TEXT_MAX) return `Max ${TEXT_MAX} characters`;
   if (next === str(value)) return '';
   const clash = (Array.isArray(lists) ? lists : []).some(
-    (r) => usable(r) && r.list === list && norm(r.value) !== norm(value) && norm(r.value) === next.toLowerCase());
+    (r) => inList(r, list) && shown(r) && norm(r.value) !== norm(value) && norm(r.value) === next.toLowerCase());
   return clash ? 'That name is already in the list' : '';
 }

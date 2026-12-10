@@ -38,10 +38,31 @@ test('listGroups orders names by market and puts unlisted parents last', () => {
   ]);
 });
 
-test('listGroups breaks sort ties by value and tolerates bad input', () => {
+test('listGroups breaks sort ties by row order and tolerates bad input', () => {
   const g = listGroups([row('strategy', 'b', 1), row('strategy', 'a', 1), null, { list: 'other', value: 'x' }]);
-  assert.deepEqual(values(g.strategies), ['a', 'b']);
+  assert.deepEqual(values(g.strategies), ['b', 'a']);
   assert.deepEqual(listGroups(undefined), { markets: [], namesByMarket: [], strategies: [] });
+});
+
+test('blank sorts show in row order and moveTarget acts on the on-screen neighbour', () => {
+  const lists = [row('strategy', 'Zed', ''), row('strategy', 'Alpha', ''), row('strategy', 'Mid', 1)];
+  assert.deepEqual(values(listGroups(lists).strategies), ['Mid', 'Zed', 'Alpha']);
+  assert.equal(moveTarget(lists, 'strategy', 'Alpha', 1), null);
+  assert.equal(moveTarget(lists, 'strategy', 'Mid', -1), null);
+  const up = moveTarget(lists, 'strategy', 'Alpha', -1);
+  assert.equal(up, 2);
+  assert.deepEqual(values(listGroups(updateListValues(lists, { list: 'strategy', value: 'Alpha', sort: up })).strategies), ['Mid', 'Alpha', 'Zed']);
+  const down = moveTarget(lists, 'strategy', 'Mid', 1);
+  assert.deepEqual(values(listGroups(updateListValues(lists, { list: 'strategy', value: 'Mid', sort: down })).strategies), ['Zed', 'Mid', 'Alpha']);
+});
+
+test('positions count blank-value rows like the backend, which are not shown', () => {
+  const lists = [row('strategy', '', 1), row('strategy', 'A', 2), row('strategy', 'B', 3)];
+  assert.deepEqual(values(listGroups(lists).strategies), ['A', 'B']);
+  assert.equal(moveTarget(lists, 'strategy', 'A', -1), null);
+  const up = moveTarget(lists, 'strategy', 'B', -1);
+  assert.equal(up, 2);
+  assert.deepEqual(values(listGroups(updateListValues(lists, { list: 'strategy', value: 'B', sort: up })).strategies), ['B', 'A']);
 });
 
 test('moveTarget returns null at the ends of a group', () => {
