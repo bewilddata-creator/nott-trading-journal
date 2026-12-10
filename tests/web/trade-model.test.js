@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn,
-  sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, openLabel, positionName, isActiveRow, editSyncAction, followOpenDate
+  sizeLabel, sizeSummary, listOptions, linkedFeeCount, findListValue, instrumentBelongs, openLabel, positionName, isActiveRow, editSyncAction, followOpenDate
 } from '../../web/js/trades/model.js';
 import { NOTICE_COPY } from '../../web/js/ui/notice.js';
 
@@ -315,4 +315,30 @@ test('followOpenDate: an edit form keeps its date sold', () => {
 
 test('NOTICE_COPY has the remote-delete copy', () => {
   assert.equal(NOTICE_COPY.deletedElsewhere, 'This trade was deleted on another device. Your unsaved changes were not kept.');
+});
+
+test('linkedFeeCount counts only fees linked to that trade', () => {
+  assert.equal(linkedFeeCount({ fees: [] }, 't1'), 0);
+  assert.equal(linkedFeeCount({}, 't1'), 0);
+  const data = { fees: [{ trade_id: 't1' }, { trade_id: 't2' }, { trade_id: 't1' }, { trade_id: '' }] };
+  assert.equal(linkedFeeCount(data, 't1'), 2);
+  assert.equal(linkedFeeCount(data, 't2'), 1);
+  assert.equal(linkedFeeCount(data, 't3'), 0);
+});
+
+test('hasFeesCount copy', () => {
+  assert.equal(NOTICE_COPY.hasFeesCount(1), 'This trade has 1 fee entry. Delete it or move it to another position first.');
+  assert.equal(NOTICE_COPY.hasFeesCount(3), 'This trade has 3 fee entries. Delete them or move them to another position first.');
+});
+
+test('listOptions: non-number sorts go last, ties keep row order', () => {
+  const rows = [
+    { list: 'x', value: 'blank', active: true, sort: '' },
+    { list: 'x', value: 'two', active: true, sort: 2 },
+    { list: 'x', value: 'text', active: true, sort: 'abc' },
+    { list: 'x', value: 'zero', active: true, sort: 0 },
+    { list: 'x', value: 'two-b', active: true, sort: 2 },
+    { list: 'x', value: 'none', active: true },
+  ];
+  assert.deepEqual(listOptions(rows, 'x'), ['zero', 'two', 'two-b', 'blank', 'text', 'none']);
 });

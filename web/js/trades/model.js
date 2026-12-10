@@ -173,11 +173,23 @@ export function isActiveRow(r) {
 // Values for a list-backed select: active rows of `list` sorted by sort (instruments filtered
 // to `parent`), plus `keep` (the form's current value) when it is not among them, so editing
 // a trade never silently changes an inactive or unknown value.
+// Fee rows linked to this trade (shared fees have no trade_id). Use overlaid data.
+export function linkedFeeCount(data, tradeId) {
+  return ((data && data.fees) || []).filter((f) => f && f.trade_id === tradeId).length;
+}
+
 export function listOptions(lists, list, { parent, keep = '' } = {}) {
   const rows = (Array.isArray(lists) ? lists : [])
     .filter((r) => r && r.list === list && isActiveRow(r) && str(r.value).trim() !== '')
     .filter((r) => parent === undefined || str(r.parent) === parent)
-    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0));
+    .map((r, i) => ({ r, i, n: typeof r.sort === 'number' ? r.sort : (str(r.sort).trim() !== '' ? Number(r.sort) : NaN) }))
+    .sort((a, b) => {
+      const fa = Number.isFinite(a.n), fb = Number.isFinite(b.n);
+      if (fa && fb && a.n !== b.n) return a.n - b.n;
+      if (fa !== fb) return fa ? -1 : 1;
+      return a.i - b.i;
+    })
+    .map((x) => x.r);
   const values = [];
   for (const r of rows) if (!values.includes(str(r.value))) values.push(str(r.value));
   if (str(keep) !== '' && !values.includes(str(keep))) values.push(str(keep));

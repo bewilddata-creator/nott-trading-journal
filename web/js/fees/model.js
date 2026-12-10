@@ -63,9 +63,10 @@ function cents(text) {
   return c === 0 ? null : c;
 }
 
-export function validateFee(form) {
+export function validateFee(form, data) {
   const e = {};
   if (!form.position) e.position = 'Pick a position';
+  else if (data && form.position !== SHARED && !trades(data).some((t) => t.id === form.position)) e.position = 'Pick a position';
   if (!isDateString(form.date)) e.date = 'Enter a valid date';
   if (!FEE_TYPES.some(([v]) => v === form.fee_type)) e.fee_type = 'Pick a fee type';
   if (cents(form.amount) === null) e.amount = 'Enter an amount that is not 0';

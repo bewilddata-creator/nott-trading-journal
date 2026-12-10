@@ -321,7 +321,7 @@ function touch(key) {
 }
 
 function renderErrors() {
-  const errs = validateFee(v.form);
+  const errs = validateFee(v.form, v.ctx.data);
   for (const [k, p] of Object.entries(v.errEls)) {
     p.textContent = v.showAll || v.touched.has(k) ? errs[k] || '' : '';
     v.focusEls[k].setAttribute('aria-invalid', String(!!p.textContent));

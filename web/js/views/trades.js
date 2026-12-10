@@ -2,7 +2,7 @@
 // The form is built once per route visit; later data only refreshes the panel and the
 // list-backed selects, so nothing the user is typing is ever rebuilt underneath them.
 import {
-  emptyForm, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction, followOpenDate as followDates,
+  emptyForm, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction, followOpenDate as followDates, linkedFeeCount,
 } from '../trades/model.js';
 import { showNotice, clearNotice, NOTICE_COPY } from '../ui/notice.js';
 import { el } from '../ui/dom.js';
@@ -296,6 +296,11 @@ function onCancel() {
 }
 
 function onDelete() {
+  const n = linkedFeeCount(v.ctx.data, v.form.id);
+  if (n > 0) {
+    showNotice(NOTICE_COPY.hasFeesCount(n));
+    return;
+  }
   if (!confirm('Delete this trade?')) return;
   if (!enqueue('trade.delete', { id: v.form.id, base_updated_at: v.form.base_updated_at })) return;
   dropDraft();

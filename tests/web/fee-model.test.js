@@ -139,3 +139,11 @@ test('monthTotal', () => {
   assert.equal(monthTotal({ fees: [{ date: TODAY, amount: 1.005 }, { date: TODAY, amount: 0.145 }] }, TODAY), '+1.16');
   assert.equal(monthTotal({ fees: [{ date: '2026-12-01', amount: 0.1 }, { date: '2026-12-02', amount: 0.2 }, { date: '2026-12-03', amount: -0.3 }] }, TODAY), '0.00');
 });
+
+test('validateFee: position must be shared or an existing trade when data is given', () => {
+  const base = { date: TODAY, fee_type: 'both', amount: '-3.2', note: '' };
+  assert.equal(validateFee({ ...base, position: 'gone' }, DATA).position, 'Pick a position');
+  assert.equal(validateFee({ ...base, position: 'o2' }, DATA).position, undefined);
+  assert.equal(validateFee({ ...base, position: SHARED }, DATA).position, undefined);
+  assert.equal(validateFee({ ...base, position: 'gone' }).position, undefined);
+});

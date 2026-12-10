@@ -5,6 +5,7 @@ import { button } from './dom.js';
 export const NOTICE_COPY = {
   conflict: 'This was changed on another device. Reload to see the latest.',
   has_fees: 'This trade has fee entries. Delete them or move them to another position first.',
+  hasFeesCount: (n) => `This trade has ${n} fee ${n === 1 ? 'entry' : 'entries'}. Delete ${n === 1 ? 'it' : 'them'} or move ${n === 1 ? 'it' : 'them'} to another position first.`,
   deletedElsewhere: 'This trade was deleted on another device. Your unsaved changes were not kept.',
   feeDeletedElsewhere: 'This fee entry was deleted on another device. Your unsaved changes were not kept.',
   invalid: (field) => `A change could not be saved (${field || 'unknown field'}).`,
