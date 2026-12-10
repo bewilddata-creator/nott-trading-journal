@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn,
-  sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, openLabel, isActiveRow, editSyncAction, followOpenDate
+  sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, openLabel, positionName, isActiveRow, editSyncAction, followOpenDate
 } from '../../web/js/trades/model.js';
 import { NOTICE_COPY } from '../../web/js/ui/notice.js';
 
@@ -230,6 +230,13 @@ test('openLabel', () => {
   assert.equal(openLabel(t, 9, '2026-12-09'), 'SOL Short · opened 1 Dec · 9 days');
   assert.equal(openLabel({ ...t, type: 'LONG' }, 1, '2026-12-01'), 'SOL Long · opened 1 Dec · 1 day');
   assert.equal(openLabel({ ...t, date_opened: '2025-12-30' }, 345, '2026-12-09'), 'SOL Short · opened 30 Dec 2025 · 345 days');
+});
+
+test('positionName', () => {
+  const t = { instrument: 'SOL', type: 'SHORT', date_opened: '2026-12-01' };
+  assert.equal(positionName(t, '2026-12-09'), 'SOL Short · opened 1 Dec');
+  assert.equal(positionName({ ...t, type: 'LONG', date_opened: '2025-12-30' }, '2026-12-09'), 'SOL Long · opened 30 Dec 2025');
+  assert.equal(openLabel(t, 9, '2026-12-09'), `${positionName(t, '2026-12-09')} · 9 days`);
 });
 
 test('isActiveRow', () => {

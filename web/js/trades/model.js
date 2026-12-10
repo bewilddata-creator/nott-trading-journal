@@ -15,7 +15,7 @@ export const TRADE_RULES = {
 };
 
 // A real yyyy-MM-dd calendar date.
-function isDateString(s) {
+export function isDateString(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const [y, m, d] = s.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -196,13 +196,18 @@ export function instrumentBelongs(lists, instrument, market) {
     .some((r) => r && r.list === 'instrument' && str(r.value) === str(instrument) && str(r.parent) === str(market));
 }
 
-// 'SOL Short · opened 1 Dec · 9 days'. The year is shown only when it is not today's year.
-export function openLabel(trade, daysHeld, today) {
+// 'SOL Short · opened 1 Dec'. The year is shown only when it is not today's year.
+export function positionName(trade, today) {
   const type = str(trade.type) === 'SHORT' ? 'Short' : str(trade.type) === 'LONG' ? 'Long' : str(trade.type);
   const long = formatDateLong(trade.date_opened);
   const sameYear = str(trade.date_opened).slice(0, 4) === str(today).slice(0, 4);
   const opened = sameYear ? long.replace(/ \d{4}$/, '') : long;
-  return `${str(trade.instrument)} ${type} · opened ${opened} · ${daysHeld} ${daysHeld === 1 ? 'day' : 'days'}`;
+  return `${str(trade.instrument)} ${type} · opened ${opened}`;
+}
+
+// 'SOL Short · opened 1 Dec · 9 days'.
+export function openLabel(trade, daysHeld, today) {
+  return `${positionName(trade, today)} · ${daysHeld} ${daysHeld === 1 ? 'day' : 'days'}`;
 }
 
 // What the edit view does when new data arrives for the trade it is editing.
