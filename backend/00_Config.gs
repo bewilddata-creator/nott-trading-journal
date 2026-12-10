@@ -1,4 +1,4 @@
-var BACKEND_VERSION = 'p2-2';
+var BACKEND_VERSION = 'p3-1';
 var TZ = 'Asia/Bangkok';
 var TRADING_DAY_START_HOUR = 7;
 var SESSION_DAYS = 30;
@@ -49,3 +49,5 @@ var TRADE_RULES = {
   sizesMax: 50,
   idMax: 64
 };
+
+var FEE_RULES = { fee_type: ['funding', 'trading', 'both'], noteMax: 500, idMax: 64 };

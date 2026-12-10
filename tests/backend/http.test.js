@@ -4,7 +4,7 @@ import { loadBackend } from './harness.js';
 
 test('doGet returns only the backend version', () => {
   const { get } = loadBackend();
-  assert.deepEqual(get(), { ok: true, data: { backendVersion: 'p2-2' } });
+  assert.deepEqual(get(), { ok: true, data: { backendVersion: 'p3-1' } });
 });
 
 test('bad JSON body is invalid', () => {
