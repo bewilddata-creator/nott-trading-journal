@@ -17,8 +17,9 @@ function setup(extra) {
   const b = loadBackend({ sheets: { Lists: [LIST_H, ...rows] }, props: PROPS, now: T });
   const token = b.ctx.createSessionToken_('a@x.com', T);
   const add = (payload) => b.call({ token, action: 'list.add', payload });
+  const update = (payload) => b.call({ token, action: 'list.update', payload });
   const lists = () => JSON.parse(JSON.stringify(b.ctx.readTable_('Lists')));
-  return { ...b, add, lists, version: () => b.ctx.getVersion_() };
+  return { ...b, add, update, lists, version: () => b.ctx.getVersion_() };
 }
 
 test('new strategy appends with sort = max + 1', () => {
@@ -90,4 +91,97 @@ test('value starting with = is stored as text', () => {
   const s = setup();
   s.add({ list: 'strategy', value: '=SUM(1)' });
   assert.equal(s.lists().find((x) => x.value === '=SUM(1)').list, 'strategy');
+});
+
+const ABC = [['strategy', 'A', '', true, 1], ['strategy', 'B', '', true, 2], ['strategy', 'C', '', true, 3]];
+const order = (s) => s.lists().filter((x) => x.list === 'strategy').sort((a, b) => a.sort - b.sort).map((x) => x.value + x.sort).join(' ');
+
+test('rename keeps sort and active and bumps the version', () => {
+  const s = setup();
+  const v = s.version();
+  const r = s.update({ list: 'strategy', value: 'Pullback', new_value: ' Dip ' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.data.lists, s.lists());
+  assert.deepEqual(s.lists().find((x) => x.value === 'Dip'), { list: 'strategy', value: 'Dip', parent: '', active: true, sort: 2 });
+  assert.equal(s.version(), v + 1);
+});
+
+test("rename a market renames its instruments' parent", () => {
+  const s = setup();
+  s.update({ list: 'market', value: 'Crypto', new_value: 'Coins' });
+  const l = s.lists();
+  assert.equal(l.find((x) => x.value === 'SOL').parent, 'Coins');
+  assert.equal(l.find((x) => x.value === 'OLD').parent, 'Coins');
+});
+
+test("rename to another value's name in any case is invalid new_value", () => {
+  const s = setup();
+  const v = s.version();
+  const r = s.update({ list: 'strategy', value: 'Pullback', new_value: 'BREAKOUT' });
+  assert.equal(r.ok, false);
+  assert.equal(r.error, 'invalid');
+  assert.equal(r.field, 'new_value');
+  assert.equal(s.version(), v);
+});
+
+test('case-only rename is allowed', () => {
+  const s = setup();
+  const r = s.update({ list: 'strategy', value: 'Breakout', new_value: 'BREAKOUT' });
+  assert.equal(r.ok, true);
+  assert.equal(s.lists().find((x) => x.sort === 1 && x.list === 'strategy').value, 'BREAKOUT');
+});
+
+test('hide then show toggles active', () => {
+  const s = setup();
+  s.update({ list: 'strategy', value: 'Breakout', active: false });
+  assert.equal(s.lists().find((x) => x.value === 'Breakout').active, false);
+  s.update({ list: 'strategy', value: 'Breakout', active: true });
+  assert.equal(s.lists().find((x) => x.value === 'Breakout').active, true);
+});
+
+test('sort moves the value and renumbers 1..n', () => {
+  const s = setup(ABC);
+  s.update({ list: 'strategy', value: 'C', sort: 1 });
+  assert.equal(order(s), 'C1 A2 B3');
+  s.update({ list: 'strategy', value: 'C', sort: 99 });
+  assert.equal(order(s), 'A1 B2 C3');
+});
+
+test('no-op update is unchanged with no version bump', () => {
+  const s = setup(ABC);
+  const v = s.version();
+  assert.equal(s.update({ list: 'strategy', value: 'B', new_value: 'B', active: true, sort: 2 }).ok, true);
+  assert.equal(s.version(), v);
+});
+
+test('unknown value is invalid value', () => {
+  const s = setup();
+  const r = s.update({ list: 'strategy', value: 'Nope', active: false });
+  assert.equal(r.ok, false);
+  assert.equal(r.field, 'value');
+});
+
+test('missing all of new_value/active/sort is invalid value', () => {
+  const s = setup();
+  const r = s.update({ list: 'strategy', value: 'Breakout' });
+  assert.equal(r.ok, false);
+  assert.equal(r.field, 'value');
+});
+
+test('bad new_value, active or sort is invalid', () => {
+  const s = setup();
+  const f = (extra) => s.update({ list: 'strategy', value: 'Breakout', ...extra }).field;
+  assert.equal(f({ new_value: '  ' }), 'new_value');
+  assert.equal(f({ new_value: 'x'.repeat(61) }), 'new_value');
+  assert.equal(f({ active: 'no' }), 'active');
+  assert.equal(f({ sort: 0 }), 'sort');
+  assert.equal(f({ sort: 1.5 }), 'sort');
+  assert.equal(s.update({ list: 'bogus', value: 'x', active: true }).field, 'list');
+});
+
+test('matching is case-insensitive and trimmed', () => {
+  const s = setup();
+  const r = s.update({ list: 'strategy', value: '  pullBACK ', active: false });
+  assert.equal(r.ok, true);
+  assert.equal(s.lists().find((x) => x.value === 'Pullback').active, false);
 });
