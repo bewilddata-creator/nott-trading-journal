@@ -142,7 +142,7 @@ test('formats', () => {
   assert.equal(r.trade, data.trades[0]);
 });
 
-test('fees: carry and net, none gives blanks, open shows carry only', () => {
+test('fees: carry and net; no fees gives blank carry and net = P/L; open shows carry only', () => {
   const data = {
     trades: [T({ id: 't' }), T({ id: 'n', date_sold: '2026-12-06' }), T({ id: 'o', status: 'open', date_sold: '', profit_loss: '' })],
     fees: [
@@ -156,7 +156,8 @@ test('fees: carry and net, none gives blanks, open shows carry only', () => {
   assert.equal(rows.t.carrySign, 'neg');
   assert.equal(rows.t.netSign, 'pos');
   assert.equal(rows.n.carryFees, '');
-  assert.equal(rows.n.net, '');
+  assert.equal(rows.n.net, '+40.00');
+  assert.equal(rows.n.netSign, 'pos');
   assert.equal(rows.o.carryFees, '−1.50');
   assert.equal(rows.o.net, '');
   assert.equal(rows.o.netSign, '');

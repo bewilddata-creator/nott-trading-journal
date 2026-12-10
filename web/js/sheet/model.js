@@ -62,7 +62,8 @@ function toRow(trade, sizes, fees, today) {
   let carry = hasFees ? linked.reduce((sum, f) => sum + Number(f.amount || 0), 0) : null;
   if (carry !== null) carry = r2(carry);
   const pl = open || trade.profit_loss === '' || trade.profit_loss == null ? null : r2(Number(trade.profit_loss));
-  const net = hasFees && pl !== null ? r2(pl + carry) : null;
+  // Every closed trade has a Net: its P/L plus any linked fees (just the P/L when there are none).
+  const net = pl !== null ? r2(pl + (carry ?? 0)) : null;
   return {
     id: trade.id,
     status: open ? 'open' : 'closed',

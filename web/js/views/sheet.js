@@ -8,10 +8,11 @@ import { formatNumber } from '../format.js';
 import { el } from '../ui/dom.js';
 
 const COLUMNS = [
-  'Name', 'Date sold', 'Type', 'Total size', 'Qty', 'Total vol', 'Days held', 'Profit / loss', 'Carry fees', 'Net',
+  'Name', 'Date sold', 'Type', 'Total size', 'Qty', 'Total vol', 'Days held', 'Net', 'Profit / loss', 'Carry fees',
   'Strategy', 'Rule break?', 'Entry (avg)', 'Exit', 'Before going in', 'During the position', 'After closing', 'Grade', 'Edit',
 ];
 const NUMERIC = new Set([3, 4, 5, 6, 7, 8, 9, 12, 13]);
+const NET_COL = 7; // Net stands out: bold, its own faint column; P/L and Carry fees are secondary
 const PERIODS = [['year', 'Year'], ['month', 'Month'], ['range', 'Date range'], ['all', 'All time']];
 const GRADE_WORD = { green: 'Good', yellow: 'Medium', red: 'Bad' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -98,7 +99,7 @@ function build(root) {
   const tbody = el('tbody');
   const thead = el('thead');
   const hr = el('tr');
-  COLUMNS.forEach((c, i) => hr.append(el('th', { scope: 'col', className: NUMERIC.has(i) ? 'num' : '' }, c)));
+  COLUMNS.forEach((c, i) => hr.append(el('th', { scope: 'col', className: (NUMERIC.has(i) ? 'num' : '') + (i === NET_COL ? ' net-col' : '') }, c)));
   thead.append(hr);
   const table = el('table', { className: 'sheet-table' });
   table.append(thead, tbody);
@@ -158,8 +159,8 @@ function clipCell(text) {
   return td;
 }
 
-function pnlCell(text, sign) {
-  return textCell(text, 'num pnl' + (sign === 'pos' ? ' pnl-pos' : sign === 'neg' ? ' pnl-neg' : ''));
+function pnlCell(text, sign, extra = '') {
+  return textCell(text, 'num pnl' + (sign === 'pos' ? ' pnl-pos' : sign === 'neg' ? ' pnl-neg' : '') + (extra ? ` ${extra}` : ''));
 }
 
 function gradeCell(r) {
@@ -198,7 +199,7 @@ function sizeLineEls(r) {
   return (r.sizeLines || []).map((l) => {
     const tr = el('tr', { className: 'size-line' });
     COLUMNS.forEach((_, i) => {
-      tr.append(i === 1 ? textCell(l.date, 'nowrap') : i === 3 ? textCell(l.size, 'num') : textCell(''));
+      tr.append(i === 1 ? textCell(l.date, 'nowrap') : i === 3 ? textCell(l.size, 'num') : textCell('', i === NET_COL ? 'net-col' : ''));
     });
     return tr;
   });
@@ -211,7 +212,7 @@ function rowEl(r) {
   tr.append(
     nameCell(r), textCell(r.dateSold, 'nowrap'), textCell(r.type), textCell(r.totalSize, 'num'), textCell(r.qty, 'num'),
     textCell(r.totalVol, 'num'), textCell(r.daysHeld, 'num'),
-    pnlCell(r.pl, r.plSign), pnlCell(r.carryFees, r.carrySign), pnlCell(r.net, r.netSign),
+    pnlCell(r.net, r.netSign, 'net-col'), pnlCell(r.pl, r.plSign, 'secondary'), pnlCell(r.carryFees, r.carrySign, 'secondary'),
     textCell(r.strategy), textCell(r.ruleBreak), textCell(r.entry, 'num'), textCell(r.exit, 'num'),
     clipCell(r.before), clipCell(r.during), clipCell(r.after), gradeCell(r), edit,
   );

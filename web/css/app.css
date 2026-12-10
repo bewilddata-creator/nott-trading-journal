@@ -262,6 +262,11 @@ button.danger { color: var(--pnl-negative); }
 .sheet-table tr.is-open td.pnl, .sheet-table tr.is-open td.name { font-style: normal; }
 .sheet-table td.pnl-pos { color: var(--pnl-positive); }
 .sheet-table td.pnl-neg { color: var(--pnl-negative); }
+/* Net is the figure that matters: bold, a little larger, on its own faint column. P/L and Carry fees are the working behind it. */
+.sheet-table th.net-col, .sheet-table td.net-col, .sheet-table tr.is-open td.net-col { background: #333944; border-left: 1px solid var(--outline); border-right: 1px solid var(--outline); }
+.sheet-table th.net-col { color: var(--text); }
+.sheet-table td.net-col { font-weight: 700; font-size: 14px; padding-left: 14px; padding-right: 14px; }
+.sheet-table td.secondary { opacity: .7; font-size: 12px; }
 .sheet-table .sheet-empty { text-align: center; color: var(--muted); padding: 24px; }
 .sheet-table a.button-link { color: var(--primary); text-decoration: none; font: 500 12px/16px var(--mono); }
 
