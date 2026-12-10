@@ -1,4 +1,4 @@
-import { formatNumber, formatSigned, formatMin, parseNumber, roundAbs } from '../format.js';
+import { formatNumber, formatSigned, formatMin, parseNumber, toCents } from '../format.js';
 import { daysBetween, formatDateLong } from '../dates.js';
 import { isDateString, positionName } from '../trades/model.js';
 
@@ -48,11 +48,6 @@ export function positionOptions(data, today, keepTradeId = '') {
     ...list.map((t) => ({ value: t.id, label: positionName(t, today) })),
     { value: SHARED, label: "All open positions (can't tell which)" }
   ];
-}
-
-// Whole cents, rounded half away from zero exactly as formatNumber does (1.005 -> 101).
-function toCents(n) {
-  return Math.round(roundAbs(Math.abs(n), 2) * 100) * Math.sign(n);
 }
 
 // Amount in whole cents, or null when it is not a number or rounds to 0.00.

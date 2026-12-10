@@ -6,6 +6,18 @@ export function roundAbs(abs, d) {
   return Number(Math.round(abs + 'e' + d) + 'e-' + d);
 }
 
+// Whole cents, rounded half away from zero exactly as formatNumber does (1.005 -> 101).
+// Non-finite input gives null.
+export function toCents(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return null;
+  return Math.round(roundAbs(Math.abs(v), 2) * 100) * Math.sign(v) || 0;
+}
+
+export function fromCents(c) {
+  return c / 100;
+}
+
 function group(intDigits) {
   return intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }

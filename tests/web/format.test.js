@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatMin, formatNumber, formatSigned, padDecimals, parseNumber, pasteResult, reformatTyping } from '../../web/js/format.js';
+import { formatMin, formatNumber, formatSigned, fromCents, padDecimals, toCents, parseNumber, pasteResult, reformatTyping } from '../../web/js/format.js';
 
 test('formatNumber groups and fixes decimals', () => {
   assert.equal(formatNumber(55524, 2), '55,524.00');
@@ -129,4 +129,20 @@ test('formatMin keeps own decimals', () => {
   assert.equal(formatMin(55524, 2), '55,524.00');
   assert.equal(formatMin(0.5, 0), '0.5');
   assert.equal(formatMin(1e-7, 2), '0.0000001');
+});
+
+test('toCents rounds half away from zero in whole cents', () => {
+  assert.equal(toCents(1.005), 101);
+  assert.equal(toCents(-1.005), -101);
+  assert.equal(toCents(0.1 + 0.2), 30);
+  assert.equal(toCents(0), 0);
+  assert.equal(Object.is(toCents(-0.001), 0), true);
+  assert.equal(toCents(NaN), null);
+  assert.equal(toCents(Infinity), null);
+});
+
+test('fromCents divides by 100', () => {
+  assert.equal(fromCents(101), 1.01);
+  assert.equal(fromCents(-1240), -12.4);
+  assert.equal(fromCents(0), 0);
 });
