@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  pnlCardModel, countsModel, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
+  pnlCardModel, countsModel, donutModel, DONUT_R, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
   byCountThenLabel, reviewModel, CARDS, focusAfterRemove, sizeKeyOf, sizeRows, NO_SIZE,
 } from '../../web/js/views/dashboard-cards.js';
 import { nameKey, typeLabel } from '../../web/js/trades/model.js';
@@ -59,14 +59,14 @@ test('a fee-only period is not empty', () => {
 
 test('counts: singular and plural', () => {
   const one = countsModel({ trades: [trade('a', { type: 'SHORT' })], fees: [] }, TODAY, TODAY);
-  assert.deepEqual(one, { empty: false, trades: '1 trade', days: '1 trading day', longShort: '0 long · 1 short' });
+  assert.deepEqual(one, { empty: false, trades: '1 trade', days: '1 trading day', longShort: '0 long · 1 short', long: 0, short: 1 });
   const many = countsModel({
     trades: [trade('a'), trade('b', { date_sold: '2026-12-09' }), trade('c', { type: 'SHORT', date_sold: '2026-12-09' }), trade('o', { status: 'open', date_sold: '' })],
     fees: [],
   }, '2026-12-06', '2026-12-12');
-  assert.deepEqual(many, { empty: false, trades: '3 trades', days: '2 trading days', longShort: '2 long · 1 short' });
+  assert.deepEqual(many, { empty: false, trades: '3 trades', days: '2 trading days', longShort: '2 long · 1 short', long: 2, short: 1 });
   const none = countsModel({ trades: [], fees: [] }, TODAY, TODAY);
-  assert.deepEqual(none, { empty: true, trades: '0 trades', days: '0 trading days', longShort: '0 long · 0 short' });
+  assert.deepEqual(none, { empty: true, trades: '0 trades', days: '0 trading days', longShort: '0 long · 0 short', long: 0, short: 0 });
 });
 
 test('adds labels and adds of a trade', () => {
@@ -241,4 +241,19 @@ test('after Remove, focus goes to the input now at that place, or the one before
   assert.equal(focusAfterRemove(0, 2), 'boundary:0');
   assert.equal(focusAfterRemove(1, 3), 'boundary:1');
   assert.equal(focusAfterRemove(2, 2), 'boundary:1');
+});
+
+test('donutModel: long then short around the ring, with percentages', () => {
+  assert.equal(donutModel(0, 0), null);
+  const c = 2 * Math.PI * DONUT_R;
+  const d = donutModel(9, 5);
+  assert.equal(d.total, 14);
+  assert.equal(d.long.pct, '64%');
+  assert.equal(d.short.pct, '36%');
+  assert.ok(Math.abs(d.long.dash + d.short.dash + 4 - c) < 1e-9);
+  assert.ok(Math.abs(d.short.offset + (c * 9) / 14) < 1e-9);
+  const onlyLong = donutModel(3, 0);
+  assert.equal(onlyLong.long.dash, c);
+  assert.equal(onlyLong.short.dash, 0);
+  assert.equal(onlyLong.long.pct, '100%');
 });

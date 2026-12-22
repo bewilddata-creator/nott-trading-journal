@@ -63,6 +63,26 @@ export function countsModel(data, from, to) {
     trades: plural(s.trades.length, 'trade', 'trades'),
     days: plural(s.tradingDays, 'trading day', 'trading days'),
     longShort: `${long} long · ${short} short`,
+    long,
+    short,
+  };
+}
+
+// The Long / short donut: one ring, long from 12 o'clock clockwise, then short.
+// Lengths are along a circle of radius DONUT_R; a small gap separates two segments.
+export const DONUT_R = 54;
+export function donutModel(long, short) {
+  const total = long + short;
+  if (!(total > 0)) return null;
+  const c = 2 * Math.PI * DONUT_R;
+  const gap = long > 0 && short > 0 ? 2 : 0;
+  const longLen = (c * long) / total;
+  const pct = (n) => `${Math.round((n / total) * 100)}%`;
+  return {
+    total,
+    circumference: c,
+    long: { count: long, pct: pct(long), dash: Math.max(longLen - gap, 0), offset: 0 },
+    short: { count: short, pct: pct(short), dash: Math.max(c - longLen - gap, 0), offset: -longLen },
   };
 }
 
@@ -178,6 +198,49 @@ function wrap(tag, className, child) {
 }
 
 const hint = (text) => el('p', { className: 'hint' }, text);
+
+const SVG = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+
+// Ring with the trade count in the middle; colours come from CSS (.donut-long / .donut-short).
+function donut(d, tradesText) {
+  const size = 2 * DONUT_R + 24;
+  const mid = size / 2;
+  const box = el('div', { className: 'donut', role: 'img', 'aria-label': `${d.long.count} long, ${d.short.count} short, ${tradesText}` });
+  const svg = svgEl('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true' });
+  const ring = (cls, seg) => svgEl('circle', {
+    class: cls, cx: mid, cy: mid, r: DONUT_R, fill: 'none', 'stroke-width': 16,
+    'stroke-dasharray': `${seg.dash.toFixed(2)} ${d.circumference.toFixed(2)}`,
+    'stroke-dashoffset': seg.offset.toFixed(2), transform: `rotate(-90 ${mid} ${mid})`,
+  });
+  svg.append(svgEl('circle', { class: 'donut-track', cx: mid, cy: mid, r: DONUT_R, fill: 'none', 'stroke-width': 16 }));
+  if (d.long.dash > 0) svg.append(ring('donut-long', d.long));
+  if (d.short.dash > 0) svg.append(ring('donut-short', d.short));
+  const centre = el('div', { className: 'donut-centre' });
+  centre.append(el('span', { className: 'donut-total' }, String(d.total)), el('span', { className: 'donut-unit' }, d.total === 1 ? 'trade' : 'trades'));
+  box.append(svg, centre);
+  return box;
+}
+
+// The key under the donut: which colour is long and which is short.
+function donutKey(d) {
+  const ul = el('ul', { className: 'donut-key' });
+  for (const [label, seg, cls] of [['Long', d.long, 'donut-long'], ['Short', d.short, 'donut-short']]) {
+    const li = el('li');
+    li.append(
+      el('span', { className: `donut-swatch ${cls}`, 'aria-hidden': 'true' }),
+      el('span', {}, label),
+      el('span', { className: 'dash-line' }, String(seg.count)),
+      el('span', { className: 'dash-count' }, seg.pct),
+    );
+    ul.append(li);
+  }
+  return ul;
+}
 
 function isEmpty(ctx) {
   return !hasActivity(periodSummary(ctx.data, ctx.range.from, ctx.range.to));
@@ -341,7 +404,10 @@ export const CARDS = [
     render(ctx) {
       const m = countsModel(ctx.data, ctx.range.from, ctx.range.to);
       const c = card('long-short', 'Long / short');
-      c.append(m.empty ? hint(emptyText(ctx.period)) : el('p', { className: 'dash-line' }, m.longShort));
+      const d = donutModel(m.long, m.short);
+      if (m.empty) c.append(hint(emptyText(ctx.period)));
+      else if (!d) c.append(el('p', { className: 'dash-line' }, m.longShort));
+      else c.append(donut(d, m.trades), donutKey(d));
       return c;
     },
   },
