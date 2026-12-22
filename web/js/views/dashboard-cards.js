@@ -1,12 +1,12 @@
 // Dashboard cards: pure row builders (tested) and the CARDS list the view renders in order.
 // Reordering or removing a card means editing CARDS only.
 // Emotional rules: no win rate, streaks, year or all-time figures on these cards (Review only).
-import { periodRange } from '../analytics/periods.js';
-import { periodSummary, breakdown } from '../analytics/pnl.js';
+import { periodRange, weekday } from '../analytics/periods.js';
+import { periodSummary, breakdown, dayPnl } from '../analytics/pnl.js';
 import { groupIndex, validateBoundaries } from '../analytics/size-groups.js';
 import { reviewStats, reviewScopes } from '../analytics/review.js';
 import { toCents, formatNumber, parseNumber } from '../format.js';
-import { formatDateLong } from '../dates.js';
+import { formatDateLong, addDays, daysBetween } from '../dates.js';
 import { compare } from '../sheet/model.js';
 import { openPositions, openLabel, nameKey, typeLabel, GRADE_NAMES } from '../trades/model.js';
 import { bindNumberInput } from '../ui/number-input.js';
@@ -106,9 +106,52 @@ export function byCountThenLabel(a, b) {
 // (count null) last when non-zero.
 export function breakdownRows(b, labelOf, order) {
   const raw = order ? [...b.rows].sort(order) : b.rows;
-  const rows = raw.map((r) => ({ label: labelOf(r.key), pl: signed(r.plCents), plSign: signOf(r.plCents), count: r.count }));
-  if (b.sharedCents !== 0) rows.push({ label: SHARED, pl: signed(b.sharedCents), plSign: signOf(b.sharedCents), count: null });
+  const rows = raw.map((r) => ({ label: labelOf(r.key), pl: signed(r.plCents), plSign: signOf(r.plCents), count: r.count, cents: r.plCents }));
+  if (b.sharedCents !== 0) rows.push({ label: SHARED, pl: signed(b.sharedCents), plSign: signOf(b.sharedCents), count: null, cents: b.sharedCents });
   return rows;
+}
+
+// Centre-line bars: each row's bar length as a whole percent of the largest |P/L| in its list.
+export function barPercents(rows) {
+  const max = rows.reduce((m, r) => Math.max(m, Math.abs(r.cents || 0)), 0);
+  return rows.map((r) => (max > 0 ? Math.round((Math.abs(r.cents || 0) / max) * 100) : 0));
+}
+
+// The daily strip under the Profit / loss card (This week / This month only): one bar per day,
+// up for a profit day, down for a loss day, all on one scale of DAILY_H px. Days after today
+// are marked `future` and have no bar.
+export const DAILY_H = 56;
+const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+export function dailyBars(data, from, to, today) {
+  const n = daysBetween(from, to) + 1;
+  const days = [];
+  for (let i = 0; i < n; i++) {
+    const date = addDays(from, i);
+    const future = date > today;
+    const cents = future ? 0 : dayPnl(data, date).plCents;
+    days.push({ date, cents, future });
+  }
+  const maxUp = Math.max(0, ...days.map((d) => d.cents));
+  const maxDown = Math.max(0, ...days.map((d) => -d.cents));
+  const span = maxUp + maxDown;
+  const scale = span > 0 ? DAILY_H / span : 0;
+  const week = n <= 7;
+  return {
+    upPx: Math.round(maxUp * scale),
+    downPx: span > 0 ? DAILY_H - Math.round(maxUp * scale) : 0,
+    days: days.map((d) => {
+      const day = Number(d.date.slice(8));
+      return {
+        date: d.date,
+        cents: d.cents,
+        future: d.future,
+        pl: d.future || d.cents === 0 ? '' : signed(d.cents),
+        sign: signOf(d.cents),
+        px: Math.round(Math.abs(d.cents) * scale),
+        label: week ? WEEKDAY_LETTERS[weekday(d.date)] : day === 1 || day % 7 === 1 ? String(day) : '',
+      };
+    }),
+  };
 }
 
 export function latestTrades(data, n = 6) {
@@ -155,6 +198,9 @@ export function reviewModel(data, today) {
         ['Not sure', s.carry.notSureCents],
       ].map(([label, c]) => ({ label, value: signed(c), sign: signOf(c) })),
       winRate: winRateText(s),
+      wins: s.wins,
+      losses: s.losses,
+      winPct: s.winRate === null ? '' : `${Math.round(s.winRate * 100)}%`,
       avgWin: s.avgWinCents === null ? '—' : signed(s.avgWinCents),
       avgWinSign: s.avgWinCents === null ? '' : signOf(s.avgWinCents),
       avgLoss: s.avgLossCents === null ? '—' : signed(s.avgLossCents),
@@ -171,18 +217,53 @@ export function reviewModel(data, today) {
 
 // ---- DOM helpers (used by the cards and the Review panel) ----
 
+// Breakdown rows: label, a centre-line bar (profit right in teal, loss left in amber), P/L, count.
 export function rowList(rows) {
-  const ul = el('ul', { className: 'dash-rows' });
-  for (const r of rows) {
+  const ul = el('ul', { className: 'dash-rows dash-bars' });
+  const pcts = barPercents(rows);
+  rows.forEach((r, i) => {
     const li = el('li');
+    const bar = el('span', { className: 'dash-bar', 'aria-hidden': 'true' });
+    const neg = el('span', { className: 'dash-bar-half dash-bar-neg' });
+    const pos = el('span', { className: 'dash-bar-half dash-bar-pos' });
+    const fill = el('span', { className: 'dash-bar-fill' });
+    fill.style.width = `${pcts[i]}%`;
+    (r.cents < 0 ? neg : pos).append(fill);
+    bar.append(neg, pos);
     li.append(
       el('span', { className: 'dash-label' }, r.label),
+      bar,
       pnlSpan(r.pl, r.plSign),
       el('span', { className: 'dash-count' }, r.count == null ? '' : String(r.count)),
     );
     ul.append(li);
-  }
+  });
   return ul;
+}
+
+// The daily strip: columns of bars around a zero line, labelled S M T W T F S (week) or by date.
+function dailyStrip(m) {
+  const named = m.days.filter((d) => d.pl).map((d) => `${formatDateLong(d.date)} ${d.pl}`);
+  const strip = el('div', {
+    className: `dash-daily${m.days.length > 7 ? ' dash-daily-month' : ''}`,
+    role: 'img',
+    'aria-label': named.length ? `Daily profit and loss: ${named.join(', ')}` : 'No profit or loss on any day yet',
+  });
+  for (const d of m.days) {
+    const col = el('span', { className: `dash-day${d.future ? ' dash-day-future' : ''}`, title: d.pl ? `${formatDateLong(d.date)}  ${d.pl}` : formatDateLong(d.date) });
+    const up = el('span', { className: 'dash-day-up' });
+    const down = el('span', { className: 'dash-day-down' });
+    up.style.height = `${m.upPx}px`;
+    down.style.height = `${m.downPx}px`;
+    if (d.px > 0) {
+      const bar = el('span', { className: `dash-day-bar ${d.cents > 0 ? 'pos' : 'neg'}` });
+      bar.style.height = `${Math.min(d.px, d.cents > 0 ? m.upPx : m.downPx)}px`;
+      (d.cents > 0 ? up : down).append(bar);
+    }
+    col.append(up, down, el('span', { className: 'dash-day-label' }, d.label));
+    strip.append(col);
+  }
+  return strip;
 }
 
 function card(id, title) {
@@ -206,11 +287,11 @@ function svgEl(tag, attrs) {
   return node;
 }
 
-// Ring with the trade count in the middle; colours come from CSS (.donut-long / .donut-short).
-function donut(d, tradesText) {
+// Two-part ring with a figure in the middle; part one is teal (.donut-pos), part two amber (.donut-neg).
+export function donut(d, centre, unit, ariaLabel) {
   const size = 2 * DONUT_R + 24;
   const mid = size / 2;
-  const box = el('div', { className: 'donut', role: 'img', 'aria-label': `${d.long.count} long, ${d.short.count} short, ${tradesText}` });
+  const box = el('div', { className: 'donut', role: 'img', 'aria-label': ariaLabel });
   const svg = svgEl('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true' });
   const ring = (cls, seg) => svgEl('circle', {
     class: cls, cx: mid, cy: mid, r: DONUT_R, fill: 'none', 'stroke-width': 16,
@@ -218,25 +299,21 @@ function donut(d, tradesText) {
     'stroke-dashoffset': seg.offset.toFixed(2), transform: `rotate(-90 ${mid} ${mid})`,
   });
   svg.append(svgEl('circle', { class: 'donut-track', cx: mid, cy: mid, r: DONUT_R, fill: 'none', 'stroke-width': 16 }));
-  if (d.long.dash > 0) svg.append(ring('donut-long', d.long));
-  if (d.short.dash > 0) svg.append(ring('donut-short', d.short));
-  const centre = el('div', { className: 'donut-centre' });
-  centre.append(el('span', { className: 'donut-total' }, String(d.total)), el('span', { className: 'donut-unit' }, d.total === 1 ? 'trade' : 'trades'));
-  box.append(svg, centre);
+  if (d.long.dash > 0) svg.append(ring('donut-pos', d.long));
+  if (d.short.dash > 0) svg.append(ring('donut-neg', d.short));
+  const mid2 = el('div', { className: 'donut-centre' });
+  mid2.append(el('span', { className: 'donut-total' }, centre), el('span', { className: 'donut-unit' }, unit));
+  box.append(svg, mid2);
   return box;
 }
 
-// The key under the donut: which colour is long and which is short.
-function donutKey(d) {
+// The key under a donut: which colour is which, with counts and (optionally) percentages.
+export function donutKey(items) {
   const ul = el('ul', { className: 'donut-key' });
-  for (const [label, seg, cls] of [['Long', d.long, 'donut-long'], ['Short', d.short, 'donut-short']]) {
+  for (const [label, count, pct, cls] of items) {
     const li = el('li');
-    li.append(
-      el('span', { className: `donut-swatch ${cls}`, 'aria-hidden': 'true' }),
-      el('span', {}, label),
-      el('span', { className: 'dash-line' }, String(seg.count)),
-      el('span', { className: 'dash-count' }, seg.pct),
-    );
+    li.append(el('span', { className: `donut-swatch ${cls}`, 'aria-hidden': 'true' }), el('span', {}, label), el('span', { className: 'dash-line' }, String(count)));
+    if (pct) li.append(el('span', { className: 'dash-count' }, pct));
     ul.append(li);
   }
   return ul;
@@ -386,6 +463,7 @@ export const CARDS = [
         el('p', { className: 'dash-range' }, m.range),
         el('p', { className: 'dash-carry' }, m.carry),
       );
+      if (ctx.period !== 'today') c.append(dailyStrip(dailyBars(ctx.data, ctx.range.from, ctx.range.to, ctx.today)));
       return c;
     },
   },
@@ -407,7 +485,12 @@ export const CARDS = [
       const d = donutModel(m.long, m.short);
       if (m.empty) c.append(hint(emptyText(ctx.period)));
       else if (!d) c.append(el('p', { className: 'dash-line' }, m.longShort));
-      else c.append(donut(d, m.trades), donutKey(d));
+      else {
+        c.append(
+          donut(d, String(d.total), d.total === 1 ? 'trade' : 'trades', `${d.long.count} long, ${d.short.count} short, ${m.trades}`),
+          donutKey([['Long', d.long.count, d.long.pct, 'donut-pos'], ['Short', d.short.count, d.short.pct, 'donut-neg']]),
+        );
+      }
       return c;
     },
   },
@@ -445,7 +528,7 @@ export const CARDS = [
       if (!rows.length) {
         c.append(hint('No trades yet'));
       } else {
-        const ul = el('ul', { className: 'dash-latest' });
+        const ul = el('ul', { className: 'dash-latest-list' });
         for (const r of rows) {
           const a = keyed(el('a', { href: `#/calendar/${r.dateSold}`, className: 'dash-latest-row' }), `latest:${r.id}`);
           const dot = el('span', { className: `grade${r.grade ? ` grade-${r.grade}` : ''}` });

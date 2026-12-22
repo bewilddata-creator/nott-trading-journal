@@ -307,10 +307,10 @@ button.danger { color: var(--pnl-negative); }
 .dash-boundaries { display: grid; gap: 6px; }
 .dash-boundary { display: flex; gap: 6px; align-items: center; }
 .dash-boundary > input { flex: 1 1 auto; width: auto; max-width: 180px; }
-.dash-latest { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.dash-latest-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
 .dash-latest-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; color: var(--text); text-decoration: none; }
 .dash-latest-row:hover .dash-label { text-decoration: underline; }
-.dash-latest .grade .swatch { border: 1px solid var(--outline); }
+.dash-latest-list .grade .swatch { border: 1px solid var(--outline); }
 .dash-date { font: 12px/16px var(--mono); color: var(--muted); white-space: nowrap; }
 .dash-footer { margin: 0; }
 .dash-footer a { color: var(--primary); font-size: 12px; }
@@ -390,17 +390,37 @@ button.cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset
   .cal-title { min-width: 0; }
   .cal-pl { font-size: clamp(8px, 2.2vw, 10px); letter-spacing: -0.2px; }
 }
-/* Long / short donut: long teal, short amber, with a key underneath. */
+/* Donuts (Long / short; wins / losses in Review): first part teal, second amber, key underneath. */
 .donut { position: relative; width: 132px; height: 132px; margin: 4px auto 0; }
 .donut svg { display: block; }
 .donut-track { stroke: var(--outline); }
-circle.donut-long { stroke: var(--pnl-positive); }
-circle.donut-short { stroke: var(--pnl-negative); }
+circle.donut-pos { stroke: var(--pnl-positive); }
+circle.donut-neg { stroke: var(--pnl-negative); }
 .donut-centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .donut-total { font: 600 22px/26px var(--mono); }
 .donut-unit { font-size: 11px; color: var(--muted); }
 .donut-key { list-style: none; margin: 8px 0 0; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 20px; }
 .donut-key li { display: flex; align-items: center; gap: 6px; }
 .donut-swatch { width: 10px; height: 10px; border-radius: 2px; }
-.donut-swatch.donut-long { background: var(--pnl-positive); }
-.donut-swatch.donut-short { background: var(--pnl-negative); }
+.donut-swatch.donut-pos { background: var(--pnl-positive); }
+.donut-swatch.donut-neg { background: var(--pnl-negative); }
+/* Breakdown rows with centre-line bars: profit grows right (teal), loss grows left (amber). */
+.dash-rows.dash-bars li { grid-template-columns: minmax(0, 7em) minmax(40px, 1fr) auto minmax(2ch, auto); gap: 6px; align-items: center; }
+.dash-bar { display: flex; height: 12px; }
+.dash-bar-half { width: 50%; display: flex; }
+.dash-bar-neg { justify-content: flex-end; }
+.dash-bar-pos { border-left: 1px solid var(--muted); }
+.dash-bar-neg .dash-bar-fill { background: var(--pnl-negative); border-radius: 2px 0 0 2px; }
+.dash-bar-pos .dash-bar-fill { background: var(--pnl-positive); border-radius: 0 2px 2px 0; }
+/* Daily strip under the Profit / loss card. */
+.dash-daily { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; }
+.dash-daily-month { gap: 2px; }
+.dash-day { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.dash-day-up, .dash-day-down { width: 100%; display: flex; justify-content: center; }
+.dash-day-up { align-items: flex-end; border-bottom: 1px solid var(--outline); }
+.dash-day-down { align-items: flex-start; }
+.dash-day-bar { width: 70%; max-width: 22px; }
+.dash-day-bar.pos { background: var(--pnl-positive); border-radius: 2px 2px 0 0; }
+.dash-day-bar.neg { background: var(--pnl-negative); border-radius: 0 0 2px 2px; }
+.dash-day-label { margin-top: 4px; font: 10px/12px var(--mono); color: var(--muted); min-height: 12px; }
+.dash-day-future .dash-day-label { opacity: .5; }

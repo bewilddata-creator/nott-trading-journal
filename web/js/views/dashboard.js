@@ -3,7 +3,7 @@
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
 import { periodRange } from '../analytics/periods.js';
 import { sizeGroups } from '../analytics/size-groups.js';
-import { CARDS, reviewModel, rowList } from './dashboard-cards.js';
+import { CARDS, reviewModel, rowList, donut, donutKey, donutModel } from './dashboard-cards.js';
 import { showNotice } from '../ui/notice.js';
 import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
 import { pnlSpan } from '../ui/pnl.js';
@@ -102,8 +102,16 @@ function reviewSection(s) {
     line('of which carry fees', s.carry, s.carrySign),
   );
   for (const c of s.carryLines) sec.append(line(c.label, c.value, c.sign, 'dash-review-line dash-review-sub'));
+  const d = donutModel(s.wins, s.losses);
+  if (d) {
+    sec.append(
+      donut(d, s.winPct, 'win rate', s.winRate),
+      donutKey([['Wins', s.wins, '', 'donut-pos'], ['Losses', s.losses, '', 'donut-neg']]),
+    );
+  } else {
+    sec.append(el('p', { className: 'dash-review-line' }, s.winRate));
+  }
   sec.append(
-    el('p', { className: 'dash-review-line' }, s.winRate),
     line('Average win', s.avgWin, s.avgWinSign),
     line('Average loss', s.avgLoss, s.avgLossSign),
   );

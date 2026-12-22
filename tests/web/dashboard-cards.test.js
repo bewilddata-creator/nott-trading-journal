@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  pnlCardModel, countsModel, donutModel, DONUT_R, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
+  pnlCardModel, countsModel, donutModel, DONUT_R, barPercents, dailyBars, DAILY_H, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
   byCountThenLabel, reviewModel, CARDS, focusAfterRemove, sizeKeyOf, sizeRows, NO_SIZE,
 } from '../../web/js/views/dashboard-cards.js';
 import { nameKey, typeLabel } from '../../web/js/trades/model.js';
@@ -99,10 +99,10 @@ test('breakdownRows: Shared fees last and only when non-zero; adds labels in nat
   const b = breakdown(data, TODAY, TODAY, addsOf);
   const rows = breakdownRows(b, addsLabel, (x, y) => x.key - y.key);
   assert.deepEqual(rows, [
-    { label: 'No adds', pl: '−2.00', plSign: 'neg', count: 1 },
-    { label: '1 add', pl: '+0.10', plSign: 'pos', count: 1 },
-    { label: '2 adds', pl: '+1.00', plSign: 'pos', count: 1 },
-    { label: 'Shared fees', pl: '+0.20', plSign: 'pos', count: null },
+    { label: 'No adds', pl: '−2.00', plSign: 'neg', count: 1, cents: -200 },
+    { label: '1 add', pl: '+0.10', plSign: 'pos', count: 1, cents: 10 },
+    { label: '2 adds', pl: '+1.00', plSign: 'pos', count: 1, cents: 100 },
+    { label: 'Shared fees', pl: '+0.20', plSign: 'pos', count: null, cents: 20 },
   ]);
   assert.equal(breakdownTotal(b), -70);
 
@@ -170,6 +170,8 @@ test('reviewModel: win rate copy, singular, dashes and carry lines', () => {
 
   const none = reviewModel({ trades: [], fees: [] }, TODAY)[0];
   assert.equal(none.winRate, 'Win rate —');
+  assert.equal(none.winPct, '');
+  assert.deepEqual([all.wins, all.losses, all.winPct], [1, 1, '50%']);
   assert.equal(none.avgWin, '—');
 });
 
@@ -256,4 +258,34 @@ test('donutModel: long then short around the ring, with percentages', () => {
   assert.equal(onlyLong.long.dash, c);
   assert.equal(onlyLong.short.dash, 0);
   assert.equal(onlyLong.long.pct, '100%');
+});
+
+test('barPercents: lengths relative to the largest |P/L|, all zero when nothing moved', () => {
+  assert.deepEqual(barPercents([{ cents: 42430 }, { cents: -10520 }, { cents: 1280 }, { cents: -410 }]), [100, 25, 3, 1]);
+  assert.deepEqual(barPercents([{ cents: 0 }, { cents: 0 }]), [0, 0]);
+  assert.deepEqual(barPercents([]), []);
+});
+
+test('dailyBars: a week is 7 lettered days on one scale; future days have no bar', () => {
+  const data = {
+    trades: [
+      trade('m', { date_sold: '2026-12-14', profit_loss: 140.2 }),
+      trade('t', { date_sold: '2026-12-15', profit_loss: -62.5 }),
+      trade('w', { date_sold: '2026-12-16', profit_loss: 198.6 }),
+    ],
+    fees: [fee('f', { date: '2026-12-16', amount: -0.6 })],
+  };
+  const m = dailyBars(data, '2026-12-13', '2026-12-19', '2026-12-17');
+  assert.deepEqual(m.days.map((d) => d.label), ['S', 'M', 'T', 'W', 'T', 'F', 'S']);
+  assert.deepEqual(m.days.map((d) => d.cents), [0, 14020, -6250, 19800, 0, 0, 0]);
+  assert.deepEqual(m.days.map((d) => d.future), [false, false, false, false, false, true, true]);
+  assert.equal(m.upPx + m.downPx, DAILY_H);
+  assert.equal(m.days[3].px, m.upPx); // the biggest profit day fills the top area
+  assert.ok(m.days[2].px <= m.downPx);
+  assert.deepEqual([m.days[3].pl, m.days[3].sign, m.days[0].pl], ['+198.00', 'pos', '']);
+
+  const month = dailyBars({ trades: [], fees: [] }, '2026-12-01', '2026-12-31', '2026-12-31');
+  assert.equal(month.days.length, 31);
+  assert.deepEqual(month.days.filter((d) => d.label).map((d) => d.label), ['1', '8', '15', '22', '29']);
+  assert.deepEqual([month.upPx, month.downPx], [0, 0]);
 });
