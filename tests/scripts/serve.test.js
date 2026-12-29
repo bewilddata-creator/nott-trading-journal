@@ -16,6 +16,17 @@ before(async () => {
 
 after(() => new Promise((resolve) => server.close(resolve)));
 
+function getRaw(urlPath) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: urlPath, method: 'GET' }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 // Raw request: the path is sent exactly as given, so '..' is not normalised away by a client.
 function get(urlPath, atPort = port) {
   return new Promise((resolve, reject) => {
@@ -93,4 +104,30 @@ test('404 for hidden files and folders (dot-names such as .claude or .git)', asy
   } finally {
     await new Promise((resolve) => hidden.close(resolve));
   }
+});
+
+test('404 for anything under docs/ (any case)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-'));
+  fs.mkdirSync(path.join(root, 'Docs'));
+  fs.writeFileSync(path.join(root, 'Docs', 'notes.html'), '<p>private</p>');
+  const s = await startServer({ port: 0, root });
+  const at = (p) => get(p, s.address().port);
+  try {
+    assert.equal((await at('/Docs/notes.html')).status, 404);
+    assert.equal((await at('/docs/notes.html')).status, 404);
+    assert.equal((await at('/DOCS/notes.html')).status, 404);
+    assert.equal((await at('/%44ocs/notes.html')).status, 404);
+    assert.equal((await at('/Docs/')).status, 404);
+  } finally {
+    await new Promise((resolve) => s.close(resolve));
+  }
+});
+
+test('a directory without a trailing slash redirects (301) to the slash form', async () => {
+  const r = await getRaw('/web');
+  assert.equal(r.status, 301);
+  assert.equal(r.location, '/web/');
+  const q = await getRaw('/tools/phone-check?only=sheet');
+  assert.equal(q.status, 301);
+  assert.equal(q.location, '/tools/phone-check/?only=sheet');
 });

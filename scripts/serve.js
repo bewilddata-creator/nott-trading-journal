@@ -23,7 +23,7 @@ export function injectPhoneStub(html) {
   return html.replace(/<head>/i, (m) => `${m}\n  ${PHONE_STUB}`);
 }
 
-// The file a URL path names inside root, or null when it is malformed, hidden or climbs out of root.
+// The file a URL path names inside root, or null when it is malformed, hidden, under docs/ or climbs out of root.
 function resolvePath(root, urlPath) {
   let decoded;
   try {
@@ -33,6 +33,8 @@ function resolvePath(root, urlPath) {
   }
   // No '..' and no hidden names (.git, .claude, .env…): only the site's own files are served.
   if (decoded.includes('\0') || decoded.split(/[\\/]/).some((part) => part.startsWith('.'))) return null;
+  // Docs/ holds private source files; it is never served.
+  if (decoded.split(/[\\/]/).filter(Boolean)[0]?.toLowerCase() === 'docs') return null;
   const file = path.join(root, decoded);
   return file === root || file.startsWith(root + path.sep) ? file : null;
 }
@@ -50,7 +52,14 @@ export function createServer(root = ROOT) {
     let file = resolvePath(root, rawPath);
     if (!file) return notFound(res);
     try {
-      if ((await fs.stat(file)).isDirectory()) file = path.join(file, 'index.html');
+      if ((await fs.stat(file)).isDirectory()) {
+        // Without the slash, the page's relative links would resolve against the parent folder.
+        if (!rawPath.endsWith('/')) {
+          res.writeHead(301, { Location: `${rawPath}/${query ? `?${query}` : ''}` });
+          return res.end();
+        }
+        file = path.join(file, 'index.html');
+      }
       const type = TYPES[path.extname(file).toLowerCase()];
       if (!type) return notFound(res);
       let body = await fs.readFile(file);

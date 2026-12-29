@@ -125,6 +125,17 @@ async function run() {
   const data = dataset(today);
   const report = document.getElementById('report');
   const tbody = document.querySelector('#results tbody');
+  // Put the user's own storage back once: when the run ends, or if the page is left mid-run.
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === null) localStorage.removeItem(k);
+      else localStorage.setItem(k, v);
+    }
+  };
+  window.addEventListener('pagehide', restore);
   try {
     localStorage.setItem('tj.session', JSON.stringify({ token: 'phone-check-fake-token', email: 'phone.check@example.com', exp: Date.UTC(2099, 0, 1) }));
     // The app ignores a cache stamped for another backend, so stamp it with the one it will pick.
@@ -156,10 +167,13 @@ async function run() {
     // An error counts as a failure: a route that cannot be measured has not passed.
     report.textContent = results.filter((r) => !(r.scrollWidth <= WIDTH)).map((r) => r.route).join('\n');
   } finally {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === null) localStorage.removeItem(k);
-      else localStorage.setItem(k, v);
+    // The frames stay on show but can no longer be used, so nothing in them can queue a
+    // write into the real tj.queue once the user's storage is back.
+    for (const frame of document.querySelectorAll('#frames iframe')) {
+      frame.style.pointerEvents = 'none';
+      frame.inert = true;
     }
+    restore();
     document.body.dataset.done = '1';
   }
 }
