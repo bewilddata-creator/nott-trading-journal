@@ -391,15 +391,20 @@ input[data-sign="neg"] { color: #E8C08A; border-color: var(--pnl-negative); back
 .chart-grid { stroke: var(--outline); opacity: .6; }
 .chart-zero { stroke: var(--muted); }
 .chart-line { fill: none; stroke: var(--pnl-positive); stroke-width: 2; stroke-linejoin: round; }
-.chart-dot-now { fill: var(--pnl-positive); }
-.chart-dot-low { fill: var(--pnl-negative); }
+.chart-dot { fill: var(--text); }
+.chart-value.chart-pos, .chart-dot.chart-pos { fill: var(--pnl-positive); }
+.chart-value.chart-neg, .chart-dot.chart-neg { fill: var(--pnl-negative); }
 .chart-bar-pos { fill: var(--pnl-positive); }
 .chart-bar-neg { fill: var(--pnl-negative); }
+/* The month chart is --chart-w units wide: its minimum width is 10px / font size per unit. */
+.chart-months { min-width: calc(var(--chart-w) * .8px); }
 @container (min-width: 420px) {
   .chart { font-size: 11px; }
+  .chart-months { min-width: calc(var(--chart-w) * .92px); }
 }
+/* Not the month chart: its slots are sized for 12.5, and its minimum width already covers this. */
 @container (max-width: 290px) {
-  .chart { font-size: 15px; }
+  .chart:not(.chart-months) { font-size: 15px; }
 }
 .dash-review-ask p { margin-bottom: 0; }
 .dash-review-ask .dash-actions { margin-top: 12px; }

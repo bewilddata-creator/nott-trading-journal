@@ -86,3 +86,28 @@ test('month bars: year added across a year boundary; empty and all-zero', () => 
   assert.equal(monthBarsModel([], barBox).empty, true);
   assert.doesNotMatch(JSON.stringify(monthBarsModel(months(['2026-08', 0], ['2026-09', 0]), barBox)), /NaN|:null/);
 });
+
+// Month labels are centred on x, mono, 0.6 of the largest font (15, narrow phones) per character.
+const clear = (ticks) => {
+  const half = (t) => t.label.length * 4.5;
+  ticks.forEach((t, i) => {
+    assert.ok(t.x + half(t) <= box.w, `${t.label} fits on the right`);
+    if (i) assert.ok(t.x - half(t) >= ticks[i - 1].x + half(ticks[i - 1]), `${ticks[i - 1].label} and ${t.label} overlap`);
+  });
+};
+
+test('running chart: month labels never overlap, including the one held in from the right edge', () => {
+  for (const [first, last] of [['2026-08-01', '2027-01-01'], ['2026-04-01', '2026-12-01'], ['2025-11-03', '2027-02-01']]) {
+    const m = runningChartModel(pts([first, 1], [last, 2]), box);
+    clear(m.xTicks);
+    assert.ok(m.xTicks.length >= 2);
+  }
+  assert.equal(runningChartModel(pts(['2026-08-01', 1], ['2027-01-01', 2]), box).xTicks.at(-1).label, "Jan '27");
+});
+
+test('running chart: low and now carry their own sign', () => {
+  const m = runningChartModel(pts(['2026-08-01', -300], ['2026-08-02', 100]), box);
+  assert.equal(m.low.sign, 'neg');
+  assert.equal(m.now.sign, 'pos');
+  assert.equal(runningChartModel(pts(['2026-08-01', 0]), box).now.sign, '');
+});
