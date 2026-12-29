@@ -172,7 +172,6 @@ function importFromMenu_(mode) {
     ui.alert(IMPORT_TITLE, 'That is not a link to a Google Sheet. Open the old tracker as a Google Sheet and copy its link.', ui.ButtonSet.OK);
     return null;
   }
-  props.setProperty('IMPORT_SOURCE_ID', id);
   return runImport_(id, mode);
 }
 
@@ -263,6 +262,9 @@ function importScan_(source, nowIso) {
     if (String(row[trades.index.source]) === 'import') importIds.push(String(row[trades.index.id]));
   });
   var others = trades.rows.length - importIds.length;
+  var linkedFees = importLinkedFees_(loadTab_('Fees'), importIds);
+  var ungraded = 0;
+  rows.forEach(function (r) { if (!r.trade.grade) ungraded++; });
 
   var notes = [];
   if (skipped) notes.push(skipped + ' rows dated before ' + IMPORT_FROM_LABEL + ' were skipped');
@@ -276,7 +278,7 @@ function importScan_(source, nowIso) {
 
   return {
     sourceName: source.getName(), rows: rows, count: rows.length, plCents: plCents, blocking: blocking, notes: notes,
-    colours: colours, others: others, importIds: importIds
+    colours: colours, others: others, importIds: importIds, linkedFees: linkedFees, ungraded: ungraded
   };
 }
 
@@ -340,13 +342,7 @@ function importWrite_(scan, mode) {
   var oldCount = Object.keys(oldIds).length;
   if (mode === 'import' && oldCount) return importRefusals_.already;
   if (mode === 'replace' && oldCount) {
-    var ft = loadTab_('Fees');
-    var linked = {};
-    ft.rows.forEach(function (row) {
-      var id = String(row[ft.index.trade_id]);
-      if (oldIds[id]) linked[id] = true;
-    });
-    var k = Object.keys(linked).length;
+    var k = importLinkedFees_(loadTab_('Fees'), Object.keys(oldIds));
     if (k) return importRefusals_.fees(k);
   }
 
@@ -375,6 +371,18 @@ function importWrite_(scan, mode) {
   return '';
 }
 
+// How many of the given trade ids have at least one Fees row.
+function importLinkedFees_(ft, ids) {
+  var wanted = {};
+  ids.forEach(function (id) { wanted[id] = true; });
+  var linked = {};
+  ft.rows.forEach(function (row) {
+    var id = String(row[ft.index.trade_id]);
+    if (wanted[id]) linked[id] = true;
+  });
+  return Object.keys(linked).length;
+}
+
 var importRefusals_ = {
   already: 'This Sheet already has imported trades, so the import did not run. To import again, use "Import old tracker: replace imported rows".',
   fees: function (k) {
@@ -394,6 +402,8 @@ function runImport_(sourceId, mode) {
     tell('Could not open that Sheet. Check the link, and that this account can open it.');
     return importResult_(false);
   }
+  // Remembered only once it opens, so a bad link never becomes the suggestion.
+  PropertiesService.getScriptProperties().setProperty('IMPORT_SOURCE_ID', sourceId);
   var nowIso = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
   var scan = importScan_(source, nowIso);
   if (!scan) {
@@ -423,10 +433,15 @@ function runImport_(sourceId, mode) {
     tell(importRefusals_.already);
     return importResult_(false, scan);
   }
+  if (mode === 'replace' && scan.linkedFees) {
+    tell(importRefusals_.fees(scan.linkedFees));
+    return importResult_(false, scan);
+  }
 
   var question = (mode === 'replace' && scan.importIds.length ? 'Delete the ' + scan.importIds.length + ' imported trades, then import ' : 'Import ') +
     scan.count + ' trades (P/L total ' + total + ') from "' + scan.sourceName + '"?\n\n' +
-    'This Sheet already has ' + scan.others + ' other trades (not from the import). They will stay.\n\nContinue?';
+    'This Sheet already has ' + scan.others + ' other trades (not from the import). They will stay.\n\n' +
+    (scan.ungraded ? scan.ungraded + ' trades will be imported with no grade.\n\n' : '') + 'Continue?';
   if (ui.alert(IMPORT_TITLE, question, ui.ButtonSet.YES_NO) !== ui.Button.YES) return importResult_(false, scan);
 
   var refusal = withLock_(function () {

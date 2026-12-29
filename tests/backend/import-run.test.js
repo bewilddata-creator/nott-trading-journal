@@ -199,7 +199,7 @@ test('the real run asks first, bumps the version once and toasts the exact copy'
   assert.deepEqual(b.toasts, [['Imported 4 trades. P/L total 1,224.51.', 'Trading Journal']]);
   const confirm = alerts(b)[0];
   assert.equal(confirm[3], 'YES_NO');
-  assert.match(confirm[2], /This Sheet already has 1 other trades \(not from the import\)\. They will stay\.\n\nContinue\?$/);
+  assert.match(confirm[2], /This Sheet already has 1 other trades \(not from the import\)\. They will stay\.\n\n2 trades will be imported with no grade\.\n\nContinue\?$/);
 });
 
 test('a negative P/L total is shown with a minus sign', () => {
@@ -240,7 +240,7 @@ test('replace removes only import trades and their sizes, then imports again', (
   assert.deepEqual(sizes[0], { trade_id: 'hand-1', seq: 1, date: '2026-12-01', size: 3 });
   for (const s of sizes) assert.ok(!oldIds.includes(s.trade_id));
   assert.equal(plain(b.ctx.readTable_('Lists')).length, 9, 'no duplicates on the second pass');
-  assert.match(alerts(b).at(-1)[2], /This Sheet already has 1 other trades \(not from the import\)\. They will stay\.\n\nContinue\?$/);
+  assert.match(alerts(b).at(-1)[2], /This Sheet already has 1 other trades \(not from the import\)\. They will stay\.\n\n4 trades will be imported with no grade\.\n\nContinue\?$/);
   assert.deepEqual(b.toasts.at(-1), ['Imported 4 trades. P/L total 1,224.51.', 'Trading Journal']);
 });
 
@@ -379,4 +379,43 @@ test('an unreadable link or source is reported', () => {
   const r = plain(b2.ctx.runImport_('1ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ', 'dry'));
   assert.equal(r.ok, false);
   assert.equal(alerts(b2).length, 1);
+});
+
+test('the confirmation warns how many trades will have no grade', () => {
+  // GRADED_REPORT grades green and yellow; red (eth) and #123456 (SOL) give no grade.
+  const b = setup({ report: GRADED_REPORT, alerts: ['NO', 'NO'] });
+  b.ctx.runImport_(SRC, 'import');
+  assert.match(alerts(b)[0][2], /They will stay\.\n\n2 trades will be imported with no grade\.\n\nContinue\?$/);
+  b.ctx.runImport_(SRC, 'replace');
+  assert.match(alerts(b)[1][2], /\n\n2 trades will be imported with no grade\.\n\nContinue\?$/);
+});
+
+test('no ungraded line when every trade gets a grade', () => {
+  const report = [['Grade colours'], ['colour', 'rows', 'grade'], ['#34a853', 1, 'green'], ['#ffff00', 1, 'yellow'], ['#ff0000', 1, 'red'], ['#123456', 1, 'red']];
+  const b = setup({ report, alerts: ['NO'] });
+  b.ctx.runImport_(SRC, 'import');
+  assert.doesNotMatch(alerts(b)[0][2], /no grade/);
+});
+
+test('replace refuses linked fees before asking for confirmation', () => {
+  const b = setup({ alerts: ['YES'] });
+  b.ctx.runImport_(SRC, 'import');
+  const id = readTrades(b)[2].id;
+  b.ss.tabs.Fees.push(['fee-1', '2026-09-02', id, 'trading', 1.5, '', '2026-12-29T00:00:00.000Z', '2026-12-29T00:00:00.000Z']);
+  const asked = b.uiCalls.filter((c) => c[0] === 'alert' && c[3] === 'YES_NO').length;
+  const r = plain(b.ctx.runImport_(SRC, 'replace'));
+  assert.equal(r.ok, false);
+  assert.equal(b.uiCalls.filter((c) => c[0] === 'alert' && c[3] === 'YES_NO').length, asked, 'no confirmation was asked');
+  assert.match(alerts(b).at(-1)[2], /fee/);
+  assert.equal(version(b), 8);
+});
+
+test('the source is remembered only when it opens', () => {
+  const bad = '1ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ';
+  const b = setup({ prompts: [{ text: bad }] });
+  b.ctx.importDryRun();
+  assert.equal(b.props.getProperty('IMPORT_SOURCE_ID'), null);
+  const b2 = setup({ prompts: [{ text: SRC }] });
+  b2.ctx.importDryRun();
+  assert.equal(b2.props.getProperty('IMPORT_SOURCE_ID'), SRC);
 });
