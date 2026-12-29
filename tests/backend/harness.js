@@ -160,6 +160,7 @@ function makeSpreadsheet(sheets, ctxRef, toasts, { backgrounds = {}, timeZone = 
 }
 
 // ui.prompt / ui.alert answers are scripted: ui.prompts holds { button, text } and ui.alerts holds button names, used in order.
+// An alert answer may be a function: it is called while the dialog is open (to change the Sheet) and returns the button.
 // An alert with only an OK button answers OK without using the script; any other unscripted dialog throws.
 function makeUi(script, menus, uiCalls) {
   const ButtonSet = { OK: 'OK', OK_CANCEL: 'OK_CANCEL', YES_NO: 'YES_NO', YES_NO_CANCEL: 'YES_NO_CANCEL' };
@@ -186,7 +187,8 @@ function makeUi(script, menus, uiCalls) {
       uiCalls.push(['alert', title, message, buttons]);
       if (buttons === undefined || buttons === ButtonSet.OK) return Button.OK;
       if (!script.alerts.length) throw new Error('ui.alert called without a scripted answer');
-      return script.alerts.shift();
+      const answer = script.alerts.shift();
+      return typeof answer === 'function' ? answer() : answer;
     }
   };
 }

@@ -229,12 +229,15 @@ function importScan_(source, nowIso) {
   var rows = [];
   var blocking = [];
   var rowNotes = [];
-  var skipped = 0;
+  var skipped = [];
   for (var i = 0; i < values.length; i++) {
     // An empty Name is a gap in the data (the tracker has one), not its end.
     if (importText_(values[i][IMPORT_COL_.name]) === '') continue;
     var date = parseOldDate_(values[i][IMPORT_COL_.date], tz);
-    if (date !== null && date < IMPORT_FROM_DATE) { skipped++; continue; }
+    if (date !== null && date < IMPORT_FROM_DATE) {
+      skipped.push('Row ' + (IMPORT_FIRST_ROW + i) + ' (' + date + ')');
+      continue;
+    }
     var r = importRow_(values[i], fills[i][IMPORT_COL_.grade_note], IMPORT_FIRST_ROW + i, nowIso, tz);
     rows.push(r);
     blocking = blocking.concat(r.blocking);
@@ -267,7 +270,7 @@ function importScan_(source, nowIso) {
   rows.forEach(function (r) { if (!r.trade.grade) ungraded++; });
 
   var notes = [];
-  if (skipped) notes.push(skipped + ' rows dated before ' + IMPORT_FROM_LABEL + ' were skipped');
+  if (skipped.length) notes.push(skipped.length + ' rows dated before ' + IMPORT_FROM_LABEL + ' were skipped: ' + skipped.join(', '));
   if (others) notes.push(others + ' trades not from the import are in the Sheet');
   notes = notes.concat(rowNotes);
   colours.forEach(function (c) {

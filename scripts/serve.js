@@ -34,7 +34,7 @@ function resolvePath(root, urlPath) {
   // No '..' and no hidden names (.git, .claude, .env…): only the site's own files are served.
   if (decoded.includes('\0') || decoded.split(/[\\/]/).some((part) => part.startsWith('.'))) return null;
   // Docs/ holds private source files; it is never served.
-  if (decoded.split(/[\\/]/).filter(Boolean)[0]?.toLowerCase() === 'docs') return null;
+  if (decoded.split(/[\\/]/).filter(Boolean)[0]?.toUpperCase() === 'DOCS') return null;
   const file = path.join(root, decoded);
   return file === root || file.startsWith(root + path.sep) ? file : null;
 }

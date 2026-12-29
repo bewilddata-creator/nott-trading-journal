@@ -257,6 +257,44 @@ test('replace refuses when an imported trade has a linked fee', () => {
   assert.match(alerts(b).at(-1)[2], /fee/);
 });
 
+// The pre-dialog checks pass, then the Sheet changes while the confirmation is open: the in-lock checks must refuse.
+test('import refuses inside the lock when imported trades appear while the confirmation is open', () => {
+  let after;
+  const confirm = () => {
+    const row = b.ss.tabs.Trades[1].slice();
+    row[TRADES_H.indexOf('id')] = 'other-import';
+    row[TRADES_H.indexOf('source')] = 'import';
+    b.ss.tabs.Trades.push(row);
+    after = snapshot(b);
+    return 'YES';
+  };
+  const b = setup({ alerts: [confirm] });
+  const r = plain(b.ctx.runImport_(SRC, 'import'));
+  assert.equal(r.ok, false);
+  assert.equal(snapshot(b), after);
+  assert.equal(version(b), 7);
+  assert.deepEqual(b.toasts, []);
+  assert.match(alerts(b).at(-1)[2], /already has imported trades/);
+});
+
+test('replace refuses inside the lock when a fee is linked while the confirmation is open', () => {
+  let after;
+  const confirm = () => {
+    const id = readTrades(b)[2].id;
+    b.ss.tabs.Fees.push(['fee-1', '2026-09-02', id, 'trading', 1.5, '', '2026-12-29T00:00:00.000Z', '2026-12-29T00:00:00.000Z']);
+    after = snapshot(b);
+    return 'YES';
+  };
+  const b = setup({ alerts: ['YES', confirm] });
+  b.ctx.runImport_(SRC, 'import');
+  const r = plain(b.ctx.runImport_(SRC, 'replace'));
+  assert.equal(r.ok, false);
+  assert.equal(snapshot(b), after);
+  assert.equal(version(b), 8);
+  assert.equal(b.toasts.length, 1);
+  assert.match(alerts(b).at(-1)[2], /fees linked to them, so nothing was replaced/);
+});
+
 test('cancelling the confirmation writes nothing', () => {
   for (const mode of ['import', 'replace']) {
     const b = setup({ alerts: ['NO'] });
@@ -280,10 +318,21 @@ test('rows dated before 10 Aug 2026 are skipped and noted, not counted', () => {
   assert.equal(dry.count, 4);
   assert.equal(dry.plCents, 122451);
   assert.deepEqual(dry.blocking, []);
-  assert.match(reportText(b), /^2 rows dated before 10 Aug 2026 were skipped$/m);
+  assert.match(reportText(b), /^2 rows dated before 10 Aug 2026 were skipped: Row 22 \(2026-08-09\), Row 23 \(2026-07-22\)$/m);
   assert.match(reportText(b), /^#ff0000\|1$/m, 'skipped rows are not in the colour count');
   b.ctx.runImport_(SRC, 'import');
   assert.deepEqual(readTrades(b).slice(1).map((t) => t.instrument), ['BTC', 'ETH', 'eth', 'SOL']);
+});
+
+test('the skipped-rows note lists each row by source row number and date', () => {
+  const early = (date) => [srow({ name: 'TEST', date, type: 'LONG', s1: 1, rule: 'No', entry: 1, exit: 1, pl: 1 }), '#ffffff'];
+  const rows = sourceRows();
+  rows.splice(1, 0, early('22 Jul 2026'));
+  rows.push(early('1 Aug 2026'));
+  const b = setup({ src: source({ rows }) });
+  const r = plain(b.ctx.runImport_(SRC, 'dry'));
+  assert.equal(r.count, 4);
+  assert.equal(r.notes[0], '2 rows dated before 10 Aug 2026 were skipped: Row 23 (2026-07-22), Row 28 (2026-08-01)');
 });
 
 test('no skipped-rows note when nothing is before 10 Aug 2026', () => {

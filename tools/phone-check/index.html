@@ -21,7 +21,8 @@
   <h1>Phone-width check: routes wider than 390 px</h1>
   <p>Run with <code>npm run serve</code>, then open <code>http://localhost:8000/tools/phone-check/</code>.
     The app runs offline from seeded data (no backend requests). Your own <code>tj.*</code> storage is put back when the check finishes.
-    Add <code>?only=&lt;route label&gt;</code> to show one route at full height.</p>
+    The frames are cleared when the check finishes; add
+    <code>?only=&lt;route label&gt;</code> to keep one route on show at full height.</p>
   <div><strong>#report</strong> (routes with scrollWidth &gt; 390; empty means pass):</div>
   <div id="report"></div>
   <table id="results"><thead><tr><th>route</th><th>scrollWidth</th></tr></thead><tbody></tbody></table>

@@ -167,11 +167,16 @@ async function run() {
     // An error counts as a failure: a route that cannot be measured has not passed.
     report.textContent = results.filter((r) => !(r.scrollWidth <= WIDTH)).map((r) => r.route).join('\n');
   } finally {
-    // The frames stay on show but can no longer be used, so nothing in them can queue a
-    // write into the real tj.queue once the user's storage is back.
+    // Nothing in the frames may write tj.* storage once the user's own is back. The full run
+    // unloads them, which stops the app's scripts. The ?only= view is there to be looked at,
+    // so its frame stays loaded but can no longer be used.
     for (const frame of document.querySelectorAll('#frames iframe')) {
-      frame.style.pointerEvents = 'none';
-      frame.inert = true;
+      if (only) {
+        frame.style.pointerEvents = 'none';
+        frame.inert = true;
+      } else {
+        await loadFrame(frame, 'about:blank');
+      }
     }
     restore();
     document.body.dataset.done = '1';

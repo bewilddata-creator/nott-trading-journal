@@ -110,6 +110,7 @@ test('404 for anything under docs/ (any case)', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-'));
   fs.mkdirSync(path.join(root, 'Docs'));
   fs.writeFileSync(path.join(root, 'Docs', 'notes.html'), '<p>private</p>');
+  fs.writeFileSync(path.join(root, 'Docs', 'x.html'), '<p>private</p>');
   const s = await startServer({ port: 0, root });
   const at = (p) => get(p, s.address().port);
   try {
@@ -118,6 +119,8 @@ test('404 for anything under docs/ (any case)', async () => {
     assert.equal((await at('/DOCS/notes.html')).status, 404);
     assert.equal((await at('/%44ocs/notes.html')).status, 404);
     assert.equal((await at('/Docs/')).status, 404);
+    // Long s: macOS file names treat 'ſ' as 's'.
+    assert.equal((await at('/Doc%C5%BF/x.html')).status, 404);
   } finally {
     await new Promise((resolve) => s.close(resolve));
   }
