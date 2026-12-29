@@ -338,12 +338,19 @@ input[data-sign="neg"] { color: #E8C08A; border-color: var(--pnl-negative); back
 
 /* Dashboard: period switch, card grid, Review. P/L text uses only pnl-pos / pnl-neg; no tints. */
 .dashboard { display: grid; gap: 12px; min-width: 0; }
-.dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; align-items: start; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; align-items: stretch; }
 .dash-card { min-width: 0; }
+.dash-open { grid-column: 1 / -1; }
 .dash-card p { margin: 0 0 4px; }
 .dash-big { font: 600 24px/30px var(--mono); }
 .dash-range, .dash-carry { color: var(--muted); font-size: 12px; }
 .dash-line { font-family: var(--mono); }
+.dash-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.dash-streak { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; background: var(--surface-subtle); border: 1px solid var(--outline); border-radius: 6px; }
+.dash-streak-figure { font: 600 24px/30px var(--mono); }
+.dash-streak-label { color: var(--muted); font-size: 12px; }
+.dash-win-loss .dash-rows { margin-bottom: 12px; }
+.dash-win-loss .dash-sentence { margin: 0; }
 .dash-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .dash-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(3ch, auto); gap: 8px; align-items: baseline; }
 .dash-label { min-width: 0; overflow-wrap: anywhere; }

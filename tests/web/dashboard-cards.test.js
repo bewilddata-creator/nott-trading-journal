@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {
   pnlCardModel, countsModel, donutModel, DONUT_R, barPercents, dailyBars, DAILY_H, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
   byCountThenLabel, reviewModel, CARDS, focusAfterRemove, sizeKeyOf, sizeRows, NO_SIZE,
+  winLossModel, streakModel, fixedRows,
 } from '../../web/js/views/dashboard-cards.js';
 import { nameKey, typeLabel } from '../../web/js/trades/model.js';
 import { focusNext, takePendingFocus, clearPendingFocus } from '../../web/js/ui/focus.js';
 import { breakdown, breakdownTotal, periodSummary } from '../../web/js/analytics/pnl.js';
+import { WEEKDAYS, weekdayKey } from '../../web/js/analytics/insights.js';
 import { groupLabels } from '../../web/js/analytics/size-groups.js';
 
 function trade(id, o = {}) {
@@ -183,7 +185,7 @@ test('reviewModel rounds the win-rate percent', () => {
 });
 
 test('CARDS lists the cards in order', () => {
-  assert.deepEqual(CARDS.map((c) => c.id), ['pnl', 'trades', 'long-short', 'open', 'by-name', 'by-type', 'by-size', 'by-adds', 'latest']);
+  assert.deepEqual(CARDS.map((c) => c.id), ['open', 'pnl', 'streaks', 'latest', 'trades', 'long-short', 'by-type', 'by-weekday', 'by-held', 'win-loss', 'by-name', 'by-size', 'by-adds']);
   for (const c of CARDS) assert.equal(typeof c.render, 'function');
 });
 
@@ -288,4 +290,58 @@ test('dailyBars: a week is 7 lettered days on one scale; future days have no bar
   assert.equal(month.days.length, 31);
   assert.deepEqual(month.days.filter((d) => d.label).map((d) => d.label), ['1', '8', '15', '22', '29']);
   assert.deepEqual([month.upPx, month.downPx], [0, 0]);
+});
+
+test('winLossModel: average and biggest rows, and the sentence', () => {
+  const data = {
+    trades: [
+      trade('a', { profit_loss: 10 }), trade('b', { profit_loss: 20 }), trade('c', { profit_loss: -90 }),
+      trade('z', { profit_loss: 0 }), trade('blank', { profit_loss: '' }),
+    ],
+    fees: [],
+  };
+  const m = winLossModel(data, TODAY, TODAY);
+  assert.equal(m.empty, false);
+  assert.deepEqual(m.rows, [
+    { label: 'Avg win', pl: '+15.00', plSign: 'pos', cents: 1500 },
+    { label: 'Avg loss', pl: '−90.00', plSign: 'neg', cents: -9000 },
+  ]);
+  assert.deepEqual(m.bigRows.map((r) => [r.label, r.pl]), [['Biggest win', '+20.00'], ['Biggest loss', '−90.00']]);
+  assert.equal(m.sentence, 'You won 67% of trades (2 of 3), but a typical loss was 6.0× a typical win.');
+});
+
+test('winLossModel: only wins or only losses shows those bars and no sentence; an empty period is empty', () => {
+  const wins = winLossModel({ trades: [trade('a', { profit_loss: 10 })], fees: [] }, TODAY, TODAY);
+  assert.deepEqual(wins.rows.map((r) => r.label), ['Avg win']);
+  assert.deepEqual(wins.bigRows.map((r) => r.label), ['Biggest win']);
+  assert.equal(wins.sentence, '');
+  const losses = winLossModel({ trades: [trade('a', { profit_loss: -10 })], fees: [] }, TODAY, TODAY);
+  assert.deepEqual(losses.rows.map((r) => r.label), ['Avg loss']);
+  assert.deepEqual(losses.bigRows.map((r) => r.label), ['Biggest loss']);
+  assert.equal(losses.sentence, '');
+  const none = winLossModel({ trades: [], fees: [] }, TODAY, TODAY);
+  assert.deepEqual(none, { empty: true, rows: [], bigRows: [], sentence: '' });
+});
+
+test('streakModel: now, best and worst runs; empty without a decided trade', () => {
+  const data = {
+    trades: [1, 1, -1, 1, 1, 1].map((pl, i) => trade(`t${i}`, { profit_loss: pl, date_sold: `2026-12-0${i + 1}` })),
+    fees: [],
+  };
+  assert.deepEqual(streakModel(data), { empty: false, now: '3 W', nowSign: 'pos', best: '3 W', worst: '1 L' });
+  assert.deepEqual(streakModel({ trades: [trade('a', { profit_loss: -1 })], fees: [] }),
+    { empty: false, now: '1 L', nowSign: 'neg', best: '—', worst: '1 L' });
+  assert.deepEqual(streakModel({ trades: [], fees: [] }), { empty: true, now: '—', nowSign: '', best: '—', worst: '—' });
+});
+
+test('fixedRows: every key in order, zeros for keys with no trades, Shared fees last', () => {
+  const data = { trades: [trade('a', { profit_loss: 5 })], fees: [] };
+  const rows = fixedRows(breakdown(data, TODAY, TODAY, weekdayKey), WEEKDAYS);
+  assert.deepEqual(rows.map((r) => r.label), WEEKDAYS);
+  assert.deepEqual(rows[3], { label: 'Thu', pl: '+5.00', plSign: 'pos', count: 1, cents: 500 });
+  assert.deepEqual(rows[0], { label: 'Mon', pl: '0.00', plSign: '', count: 0, cents: 0 });
+  assert.deepEqual(rows.map((r) => r.count), [0, 0, 0, 1, 0, 0, 0]);
+  const shared = fixedRows(breakdown({ ...data, fees: [fee('s', { amount: -1 })] }, TODAY, TODAY, weekdayKey), WEEKDAYS);
+  assert.equal(shared.length, 8);
+  assert.deepEqual(shared[7], { label: 'Shared fees', pl: '−1.00', plSign: 'neg', count: null, cents: -100 });
 });

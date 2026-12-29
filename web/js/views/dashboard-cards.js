@@ -1,10 +1,12 @@
 // Dashboard cards: pure row builders (tested) and the CARDS list the view renders in order.
 // Reordering or removing a card means editing CARDS only.
-// Emotional rules: no win rate, streaks, year or all-time figures on these cards (Review only).
+// Emotional rules: no year or all-time P/L on these cards (Review only). Win rate and streaks are
+// Review only too, except the sentence on Average win vs loss and the Streaks card (29 Dec 2026).
 import { periodRange, weekday } from '../analytics/periods.js';
 import { periodSummary, breakdown, dayPnl } from '../analytics/pnl.js';
 import { groupIndex, validateBoundaries } from '../analytics/size-groups.js';
 import { reviewStats, reviewScopes } from '../analytics/review.js';
+import { winLossStats, streaks, WEEKDAYS, weekdayKey, HELD, heldKey } from '../analytics/insights.js';
 import { toCents, formatNumber, parseNumber } from '../format.js';
 import { formatDateLong, addDays, daysBetween } from '../dates.js';
 import { compare } from '../sheet/model.js';
@@ -109,6 +111,45 @@ export function breakdownRows(b, labelOf, order) {
   const rows = raw.map((r) => ({ label: labelOf(r.key), pl: signed(r.plCents), plSign: signOf(r.plCents), count: r.count, cents: r.plCents }));
   if (b.sharedCents !== 0) rows.push({ label: SHARED, pl: signed(b.sharedCents), plSign: signOf(b.sharedCents), count: null, cents: b.sharedCents });
   return rows;
+}
+
+// One row per key, in that order, with zeros for keys that have no trades; Shared fees last.
+export function fixedRows(b, keys) {
+  const found = new Map(b.rows.map((r) => [r.key, r]));
+  const rows = keys.map((key) => found.get(key) || { key, plCents: 0, count: 0 });
+  return breakdownRows({ rows, sharedCents: b.sharedCents }, (k) => k);
+}
+
+// Average and biggest win and loss (two lists, each on its own scale), and the sentence, which
+// needs at least one of each.
+export function winLossModel(data, from, to) {
+  const s = winLossStats(data, from, to);
+  const list = (pairs) => pairs
+    .filter(([, c]) => c !== null)
+    .map(([label, c]) => ({ label, pl: signed(c), plSign: signOf(c), cents: c }));
+  let sentence = '';
+  if (s.wins && s.losses) {
+    const times = (Math.abs(s.avgLossCents) / s.avgWinCents).toFixed(1);
+    sentence = `You won ${Math.round(s.winRate * 100)}% of trades (${s.wins} of ${s.wins + s.losses}), but a typical loss was ${times}× a typical win.`;
+  }
+  return {
+    empty: s.winRate === null,
+    rows: list([['Avg win', s.avgWinCents], ['Avg loss', s.avgLossCents]]),
+    bigRows: list([['Biggest win', s.bestWinCents], ['Biggest loss', s.worstLossCents]]),
+    sentence,
+  };
+}
+
+export function streakModel(data) {
+  const { current, bestWin, worstLoss } = streaks(data);
+  const run = (n, kind) => (n ? `${n} ${kind}` : '—');
+  return {
+    empty: !current,
+    now: current ? run(current.n, current.kind) : '—',
+    nowSign: current ? (current.kind === 'W' ? 'pos' : 'neg') : '',
+    best: run(bestWin, 'W'),
+    worst: run(worstLoss, 'L'),
+  };
 }
 
 // Centre-line bars: each row's bar length as a whole percent of the largest |P/L| in its list.
@@ -335,6 +376,66 @@ function breakdownCard(id, title, keyOf, labelOf, order) {
   };
 }
 
+// A breakdown with a fixed set of rows, shown even when a row has no trades.
+function fixedCard(id, title, keyOf, keys) {
+  return {
+    id,
+    render(ctx) {
+      const c = card(id, title);
+      if (isEmpty(ctx)) c.append(hint(emptyText(ctx.period)));
+      else c.append(rowList(fixedRows(breakdown(ctx.data, ctx.range.from, ctx.range.to, keyOf), keys)));
+      return c;
+    },
+  };
+}
+
+// The sentence with its % and × figures in bold.
+function boldFigures(text) {
+  const p = el('p', { className: 'dash-sentence' });
+  // split() with a capturing group puts the figures at the odd places.
+  text.split(/(\d+%|\d+\.\d×)/).forEach((part, i) => p.append(i % 2 ? el('b', {}, part) : part));
+  return p;
+}
+
+const winLossCard = {
+  id: 'win-loss',
+  render(ctx) {
+    const m = winLossModel(ctx.data, ctx.range.from, ctx.range.to);
+    const c = card('win-loss', 'Average win vs loss');
+    c.append(el('p', { className: 'dash-range' }, ctx.range.label));
+    if (m.empty) c.append(hint(emptyText(ctx.period)));
+    else {
+      c.append(rowList(m.rows), rowList(m.bigRows));
+      if (m.sentence) c.append(boldFigures(m.sentence));
+    }
+    return c;
+  },
+};
+
+const streakCard = {
+  id: 'streaks',
+  render(ctx) {
+    const m = streakModel(ctx.data);
+    const c = card('streaks', 'Streaks');
+    if (m.empty) {
+      c.append(hint('No trades yet'));
+      return c;
+    }
+    const tiles = el('div', { className: 'dash-tiles' });
+    for (const [label, text, sign] of [
+      ['Now', m.now, m.nowSign],
+      ['Best', m.best, m.best === '—' ? '' : 'pos'],
+      ['Worst', m.worst, m.worst === '—' ? '' : 'neg'],
+    ]) {
+      const tile = el('div', { className: 'dash-streak' });
+      tile.append(pnlSpan(text, sign, 'dash-streak-figure'), el('span', { className: 'dash-streak-label' }, label));
+      tiles.append(tile);
+    }
+    c.append(tiles, el('p', { className: 'dash-range' }, 'All your trades, in the order you closed them'));
+    return c;
+  },
+};
+
 // ---- position-size card with Edit groups ----
 
 const closeEdit = { editingGroups: false, groupDraft: null, groupError: '' };
@@ -450,6 +551,25 @@ const sizeCard = {
 
 export const CARDS = [
   {
+    id: 'open',
+    render(ctx) {
+      const positions = openPositions(ctx.data, ctx.today);
+      if (!positions.length) return null;
+      const c = card('open', 'Open positions');
+      const ul = el('ul', { className: 'panel-list' });
+      for (const { trade, daysHeld } of positions) {
+        const li = el('li');
+        li.append(
+          el('span', { className: 'panel-text' }, openLabel(trade, daysHeld, ctx.today)),
+          keyed(button('Open', 'small', () => ctx.navigate(`#/trades/${encodeURIComponent(trade.id)}`)), `open:${trade.id}`),
+        );
+        ul.append(li);
+      }
+      c.append(ul);
+      return c;
+    },
+  },
+  {
     id: 'pnl',
     render(ctx) {
       const m = pnlCardModel(ctx.data, ctx.period, ctx.today);
@@ -464,6 +584,36 @@ export const CARDS = [
         el('p', { className: 'dash-carry' }, m.carry),
       );
       if (ctx.period !== 'today') c.append(dailyStrip(dailyBars(ctx.data, ctx.range.from, ctx.range.to, ctx.today)));
+      return c;
+    },
+  },
+  streakCard,
+  {
+    id: 'latest',
+    render(ctx) {
+      const c = card('latest', 'Latest trades');
+      const rows = latestTrades(ctx.data, 6);
+      if (!rows.length) {
+        c.append(hint('No trades yet'));
+      } else {
+        const ul = el('ul', { className: 'dash-latest-list' });
+        for (const r of rows) {
+          const a = keyed(el('a', { href: `#/calendar/${r.dateSold}`, className: 'dash-latest-row' }), `latest:${r.id}`);
+          const dot = el('span', { className: `grade${r.grade ? ` grade-${r.grade}` : ''}` });
+          dot.append(el('span', { className: 'swatch', role: 'img', 'aria-label': GRADE_NAMES[r.grade] || 'No grade' }));
+          a.append(
+            dot,
+            el('span', { className: 'dash-label' }, r.name),
+            el('span', { className: 'dash-date' }, r.date),
+            pnlSpan(r.pl, r.plSign),
+          );
+          const li = el('li');
+          li.append(a);
+          ul.append(li);
+        }
+        c.append(ul);
+      }
+      c.append(wrap('p', 'dash-footer', keyed(el('a', { href: '#/sheet' }, 'Open Sheet'), 'open-sheet')));
       return c;
     },
   },
@@ -494,59 +644,14 @@ export const CARDS = [
       return c;
     },
   },
-  {
-    id: 'open',
-    render(ctx) {
-      const positions = openPositions(ctx.data, ctx.today);
-      if (!positions.length) return null;
-      const c = card('open', 'Open positions');
-      const ul = el('ul', { className: 'panel-list' });
-      for (const { trade, daysHeld } of positions) {
-        const li = el('li');
-        li.append(
-          el('span', { className: 'panel-text' }, openLabel(trade, daysHeld, ctx.today)),
-          keyed(button('Open', 'small', () => ctx.navigate(`#/trades/${encodeURIComponent(trade.id)}`)), `open:${trade.id}`),
-        );
-        ul.append(li);
-      }
-      c.append(ul);
-      return c;
-    },
-  },
-  breakdownCard('by-name', 'By name', nameKey, same, byCountThenLabel),
   breakdownCard('by-type', 'Long against short', (t) => typeLabel(t.type), same, (a, b) => {
     const rank = (k) => (k === 'Long' ? 0 : k === 'Short' ? 1 : 2);
     return rank(a.key) - rank(b.key) || byCountThenLabel(a, b);
   }),
+  fixedCard('by-weekday', 'By day of the week', weekdayKey, WEEKDAYS),
+  fixedCard('by-held', 'By how long held', heldKey, HELD),
+  winLossCard,
+  breakdownCard('by-name', 'By name', nameKey, same, byCountThenLabel),
   sizeCard,
   breakdownCard('by-adds', 'By number of adds', addsOf, addsLabel, (a, b) => a.key - b.key),
-  {
-    id: 'latest',
-    render(ctx) {
-      const c = card('latest', 'Latest trades');
-      const rows = latestTrades(ctx.data, 6);
-      if (!rows.length) {
-        c.append(hint('No trades yet'));
-      } else {
-        const ul = el('ul', { className: 'dash-latest-list' });
-        for (const r of rows) {
-          const a = keyed(el('a', { href: `#/calendar/${r.dateSold}`, className: 'dash-latest-row' }), `latest:${r.id}`);
-          const dot = el('span', { className: `grade${r.grade ? ` grade-${r.grade}` : ''}` });
-          dot.append(el('span', { className: 'swatch', role: 'img', 'aria-label': GRADE_NAMES[r.grade] || 'No grade' }));
-          a.append(
-            dot,
-            el('span', { className: 'dash-label' }, r.name),
-            el('span', { className: 'dash-date' }, r.date),
-            pnlSpan(r.pl, r.plSign),
-          );
-          const li = el('li');
-          li.append(a);
-          ul.append(li);
-        }
-        c.append(ul);
-      }
-      c.append(wrap('p', 'dash-footer', keyed(el('a', { href: '#/sheet' }, 'Open Sheet'), 'open-sheet')));
-      return c;
-    },
-  },
 ];
