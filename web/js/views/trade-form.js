@@ -2,7 +2,7 @@
 // (module-level v, set by mountForm); changes go back through the view's hooks
 // (v.changed, v.touch, v.renderErrors, v.enqueue, v.onSave, v.onCancel, v.onDelete).
 import {
-  TRADE_RULES, sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, isActiveRow,
+  TRADE_RULES, sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, isActiveRow, pnlInputSign,
 } from '../trades/model.js';
 import { bindNumberInput } from '../ui/number-input.js';
 import { el, button } from '../ui/dom.js';
@@ -24,25 +24,27 @@ export function mountForm(view) {
   Object.assign(v, { touched: new Set(), showAll: false, errEls: {}, focusEls: {}, selects: {}, lastOpenDate: f.date_opened });
   const s = (title, ...children) => {
     const sec = el('section', { className: 'form-section' });
-    sec.append(el('h2', {}, title), ...children);
+    const h = el('h2');
+    h.append(...[title].flat());
+    sec.append(h, ...children);
     return sec;
   };
 
   // Position
   const market = listSelect('market');
   const name = listSelect('instrument');
-  const type = toggleGroup('type', [['LONG', 'Long'], ['SHORT', 'Short']]);
+  const type = toggleGroup('type', [['LONG', 'Long'], ['SHORT', 'Short']], { classFor: (value) => `type-${value.toLowerCase()}` });
   const status = toggleGroup('status', [['closed', 'Closed today'], ['open', 'Still open']], {
-    onPick: () => { v.closedBox.hidden = v.form.status !== 'closed'; },
+    onPick: () => showClosedFields(),
   });
   const pickRow = el('div', { className: 'field-row' });
   pickRow.append(
     field('Market', market, 'market', null, addControl('market', '+ Add')),
-    field('Name', name, 'instrument', null, addControl('instrument', '+ Add')));
-  const position = s('Position', pickRow,
-    field('Date opened', textInput('date_opened', 'date'), 'date_opened'),
-    field('Type', type, 'type'),
-    field('Status', status, 'status'));
+    field('Name', name, 'instrument', null, addControl('instrument', '+ Add')),
+    field('Date opened', textInput('date_opened', 'date'), 'date_opened'));
+  const typeRow = el('div', { className: 'field-row' });
+  typeRow.append(field('Type', type, 'type'), field('Status', status, 'status'));
+  const position = s('Position', pickRow, typeRow);
 
   // Size
   v.sizesHost = el('div', { className: 'size-rows' });
@@ -56,19 +58,28 @@ export function mountForm(view) {
   const sizes = s('Size (USDT)', v.sizesHost, errEl('sizes'), v.addSize, v.sizeSummary);
   renderSizes();
 
-  // Numbers
-  v.closedBox = el('div', { className: 'closed-fields', hidden: f.status !== 'closed' });
-  const closedRow = el('div', { className: 'field-row' });
-  closedRow.append(
-    field('Date sold', textInput('date_sold', 'date'), 'date_sold'),
-    field('Exit price', numberInput('exit_price'), 'exit_price'),
-    field('Profit/loss', numberInput('profit_loss'), 'profit_loss', 'Fees already included'));
-  v.closedBox.append(closedRow, el('p', { className: 'hint' }, 'Partial close? Log the closed part as a separate trade'));
-  const numRow = el('div', { className: 'field-row' });
-  numRow.append(
-    field('Total vol', numberInput('total_vol'), 'total_vol', 'Amount of coin received'),
-    field('Entry price (avg)', numberInput('entry_price'), 'entry_price'));
-  const numbers = s('Numbers', numRow, v.closedBox);
+  // Numbers (Nott's order, 29 Dec 2026): Entry | Exit, then Total coin, Profit/loss, Date sold.
+  // Exit, Profit/loss, Date sold and the partial-close hint show only for a closed trade.
+  const pl = numberInput('profit_loss');
+  const paintPl = () => { pl.dataset.sign = pnlInputSign(pl.value); };
+  pl.addEventListener('input', paintPl);
+  pl.addEventListener('blur', paintPl);
+  paintPl();
+  const closedOnly = (node) => { node.classList.add('closed-only'); return node; };
+  v.closedEls = [
+    closedOnly(field('Exit price', numberInput('exit_price'), 'exit_price')),
+    closedOnly(field('Profit/loss', pl, 'profit_loss', 'Fees already included')),
+    closedOnly(field('Date sold', textInput('date_sold', 'date'), 'date_sold')),
+    closedOnly(el('p', { className: 'hint' }, 'Partial close? Log the closed part as a separate trade')),
+  ];
+  const [exitF, plF, soldF, partialHint] = v.closedEls;
+  const numGrid = el('div', { className: 'numbers-grid' });
+  numGrid.append(
+    field('Entry price (avg)', numberInput('entry_price'), 'entry_price'), exitF,
+    field('Total coin', numberInput('total_vol'), 'total_vol', 'Amount of coin received'),
+    plF, soldF, partialHint);
+  const numbers = s('Numbers', numGrid);
+  showClosedFields();
 
   // Plan
   const plan = s('Plan',
@@ -76,14 +87,16 @@ export function mountForm(view) {
     field('Rule break', toggleGroup('rule_break', TRADE_RULES.rule_break.map((r) => [r, r])), 'rule_break'));
 
   // Feelings
-  const feelings = s('Feelings',
+  const feelings = s(['Feelings', optionalMark()],
     field('Before going in', textArea('feeling_before'), 'feeling_before'),
     field('During the position', textArea('feeling_during'), 'feeling_during'),
     field('After closing', textArea('feeling_after'), 'feeling_after'));
 
   // Grade
   const grades = toggleGroup('grade', [['green', 'Good'], ['yellow', 'Medium'], ['red', 'Bad']], { clearable: true, grade: true });
-  const grade = s('Grade', field('Grade', grades, 'grade'), field('Grade note', textInput('grade_note'), 'grade_note'));
+  const gradeNote = field('Grade note', textInput('grade_note'), 'grade_note');
+  gradeNote.querySelector('label').append(optionalMark());
+  const grade = s(['Grade', optionalMark()], field('Grade', grades, 'grade'), gradeNote);
 
   // Buttons
   const actions = el('div', { className: 'form-actions' });
@@ -160,10 +173,20 @@ function textArea(key) {
   return t;
 }
 
-function toggleGroup(key, options, { onPick, clearable = false, grade = false } = {}) {
+// Small grey "optional" after a section title or label.
+function optionalMark() {
+  return el('span', { className: 'optional' }, 'optional');
+}
+
+function showClosedFields() {
+  for (const node of v.closedEls ?? []) node.hidden = v.form.status !== 'closed';
+}
+
+function toggleGroup(key, options, { onPick, clearable = false, grade = false, classFor } = {}) {
   const g = el('div', { className: grade ? 'toggle-group grades' : 'toggle-group', role: 'group' });
   const buttons = options.map(([value, label]) => {
-    const b = button(grade ? '' : label, grade ? `toggle grade grade-${value}` : 'toggle', () => {
+    const cls = grade ? `toggle grade grade-${value}` : `toggle${classFor ? ` ${classFor(value)}` : ''}`;
+    const b = button(grade ? '' : label, cls, () => {
       v.form[key] = clearable && v.form[key] === value ? '' : value;
       paint();
       onPick?.();

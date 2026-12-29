@@ -15,6 +15,13 @@ export const TRADE_RULES = {
 };
 
 // A real yyyy-MM-dd calendar date.
+// Which colour the Profit/loss box shows while typing: 'pos', 'neg' or '' (empty, zero or not a number).
+export function pnlInputSign(text) {
+  const n = parseNumber(text);
+  if (typeof n !== 'number' || !Number.isFinite(n) || n === 0) return '';
+  return n > 0 ? 'pos' : 'neg';
+}
+
 export function isDateString(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const [y, m, d] = s.split('-').map(Number);

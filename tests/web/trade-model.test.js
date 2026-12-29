@@ -342,3 +342,11 @@ test('listOptions: non-number sorts go last, ties keep row order', () => {
   ];
   assert.deepEqual(listOptions(rows, 'x'), ['zero', 'two', 'two-b', 'blank', 'text', 'none']);
 });
+
+test('pnlInputSign colours the Profit/loss box by the sign of what is typed', async () => {
+  const { pnlInputSign } = await import('../../web/js/trades/model.js');
+  assert.equal(pnlInputSign('6.21'), 'pos');
+  assert.equal(pnlInputSign('1,234.50'), 'pos');
+  assert.equal(pnlInputSign('-19.90'), 'neg');
+  for (const t of ['', '0', '0.00', '-', 'abc', null, undefined]) assert.equal(pnlInputSign(t), '', String(t));
+});
