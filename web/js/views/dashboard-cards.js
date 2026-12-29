@@ -15,6 +15,7 @@ import { bindNumberInput } from '../ui/number-input.js';
 import { keyed, focusNext, takePendingFocus } from '../ui/focus.js';
 import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
+import { svgEl } from './charts.js';
 
 const EMPTY = { today: 'No trades today', week: 'No trades this week', month: 'No trades this month' };
 const NEEDS_MORE = 'Needs a few more trades first';
@@ -320,13 +321,6 @@ function wrap(tag, className, child) {
 }
 
 const hint = (text) => el('p', { className: 'hint' }, text);
-
-const SVG = 'http://www.w3.org/2000/svg';
-function svgEl(tag, attrs) {
-  const node = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-  return node;
-}
 
 // Two-part ring with a figure in the middle; part one is teal (.donut-pos), part two amber (.donut-neg).
 export function donut(d, centre, unit, ariaLabel) {

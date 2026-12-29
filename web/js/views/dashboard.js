@@ -4,6 +4,8 @@
 import { periodRange } from '../analytics/periods.js';
 import { sizeGroups } from '../analytics/size-groups.js';
 import { CARDS, reviewModel, rowList, donut, donutKey, donutModel } from './dashboard-cards.js';
+import { runningChart, monthBars } from './charts.js';
+import { runningPnl, monthlyPnl } from '../analytics/insights.js';
 import { showNotice } from '../ui/notice.js';
 import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
 import { pnlSpan } from '../ui/pnl.js';
@@ -68,6 +70,12 @@ function review(data, today, state, setState) {
   if (state.reviewOpen) {
     const panel = el('div', { className: 'tile dash-review-panel' });
     panel.append(keyed(el('h2', { tabIndex: -1 }, 'Review'), 'review-heading'));
+    const charts = el('div', { className: 'dash-review-charts' });
+    charts.append(
+      chartTile('Running P/L', 'All your trades: your total after each one', runningChart(runningPnl(data))),
+      chartTile('P/L by month', 'Each month’s total, from the 0 line', monthBars(monthlyPnl(data, today))),
+    );
+    panel.append(charts);
     for (const s of reviewModel(data, today)) panel.append(reviewSection(s));
     panel.append(keyed(button('Close review', '', () => go('review', { reviewOpen: false, reviewAsk: false })), 'review-close'));
     box.append(panel);
@@ -86,6 +94,12 @@ function review(data, today, state, setState) {
   }
   box.append(keyed(button('Review', '', () => go('review-not-now', { reviewAsk: true })), 'review'));
   return box;
+}
+
+function chartTile(title, subtitle, chart) {
+  const tile = el('div', { className: 'tile dash-chart' });
+  tile.append(el('h3', {}, title), el('p', { className: 'dash-range' }, subtitle), chart);
+  return tile;
 }
 
 function line(label, value, sign, className = 'dash-review-line') {
