@@ -96,16 +96,19 @@ function sheetsParse(v) {
   return v;
 }
 
-function makeSpreadsheet(sheets, ctxRef, toasts) {
-  const ss = { readCount: 0, writeCount: 0, lastWrite: null, tabs: {} };
+function makeSpreadsheet(sheets, ctxRef, toasts, { backgrounds = {}, timeZone = 'Asia/Bangkok', name = 'Sheet' } = {}) {
+  const ss = { readCount: 0, writeCount: 0, lastWrite: null, tabs: {}, backgrounds: {} };
   // Dates cross into the vm context as context Dates so `instanceof Date` works there.
   const intoCtx = (v) => (v instanceof Date ? new ctxRef.ctx.Date(v.getTime()) : v);
-  for (const [name, rows] of Object.entries(sheets)) {
-    const data = rows.map((r) => r.slice());
-    ss.tabs[name] = data;
-    ss[name] = {
+  const addTab = (tabName, rows, fills) => {
+    let data = rows.map((r) => r.slice());
+    ss.tabs[tabName] = data;
+    ss.backgrounds[tabName] = (fills || []).map((r) => r.slice());
+    ss[tabName] = {
+      getName: () => tabName,
       getLastRow: () => data.length,
       getLastColumn: () => data.reduce((m, r) => Math.max(m, r.length), 0),
+      clear: () => { data.length = 0; },
       getRange: (r, c, nr, nc) => ({
         getValues: () => {
           ss.readCount++;
@@ -120,6 +123,17 @@ function makeSpreadsheet(sheets, ctxRef, toasts) {
           }
           return out;
         },
+        // Unfilled cells read as white, like the real Range.getBackgrounds().
+        getBackgrounds: () => {
+          const fill = ss.backgrounds[tabName];
+          const out = [];
+          for (let i = 0; i < nr; i++) {
+            const row = [];
+            for (let j = 0; j < nc; j++) row.push((fill[r - 1 + i] || [])[c - 1 + j] || '#ffffff');
+            out.push(row);
+          }
+          return out;
+        },
         setValues: (vals) => {
           ss.writeCount++;
           ss.lastWrite = vals.map((vr) => vr.slice());
@@ -130,22 +144,75 @@ function makeSpreadsheet(sheets, ctxRef, toasts) {
         }
       })
     };
-  }
-  ss.getSheetByName = (name) => ss[name] && name in ss.tabs ? ss[name] : null;
+    return ss[tabName];
+  };
+  for (const [tabName, rows] of Object.entries(sheets)) addTab(tabName, rows, backgrounds[tabName]);
+  ss.getSheetByName = (n) => ss[n] && n in ss.tabs ? ss[n] : null;
+  ss.insertSheet = (n) => {
+    if (n in ss.tabs) throw new Error(`A sheet with the name "${n}" already exists.`);
+    return addTab(n, []);
+  };
+  ss.getName = () => name;
+  ss.getSpreadsheetTimeZone = () => timeZone;
   ss.toast = (message, title) => { toasts.push([message, title]); };
   ss.getActiveSpreadsheet = () => ss;
   return ss;
+}
+
+// ui.prompt / ui.alert answers are scripted: ui.prompts holds { button, text } and ui.alerts holds button names, used in order.
+// An alert with only an OK button answers OK without using the script; any other unscripted dialog throws.
+function makeUi(script, menus, uiCalls) {
+  const ButtonSet = { OK: 'OK', OK_CANCEL: 'OK_CANCEL', YES_NO: 'YES_NO', YES_NO_CANCEL: 'YES_NO_CANCEL' };
+  const Button = { OK: 'OK', CANCEL: 'CANCEL', YES: 'YES', NO: 'NO', CLOSE: 'CLOSE' };
+  return {
+    ButtonSet,
+    Button,
+    createMenu: (title) => {
+      const menu = { title, items: [] };
+      const chain = {
+        addItem: (caption, fn) => { menu.items.push([caption, fn]); return chain; },
+        addToUi: () => { menus.push(menu); }
+      };
+      return chain;
+    },
+    prompt: (title, message, buttons) => {
+      uiCalls.push(['prompt', title, message, buttons]);
+      if (!script.prompts.length) throw new Error('ui.prompt called without a scripted answer');
+      const { button = 'OK', text = '' } = script.prompts.shift();
+      return { getSelectedButton: () => button, getResponseText: () => text };
+    },
+    alert: (...args) => {
+      const [title, message, buttons] = args.length >= 2 ? args : [null, args[0], undefined];
+      uiCalls.push(['alert', title, message, buttons]);
+      if (buttons === undefined || buttons === ButtonSet.OK) return Button.OK;
+      if (!script.alerts.length) throw new Error('ui.alert called without a scripted answer');
+      return script.alerts.shift();
+    }
+  };
 }
 
 function defaultFetch() {
   throw new Error('UrlFetchApp.fetch called without a fetch fake');
 }
 
-export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch = defaultFetch } = {}) {
+// sources: { [id]: { sheets, backgrounds, timeZone, name } } for SpreadsheetApp.openById.
+export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch = defaultFetch, sources = {}, ui = {} } = {}) {
   const ctxRef = {};
   const menus = [];
   const toasts = [];
+  const uiCalls = [];
+  const uiScript = { prompts: (ui.prompts || []).slice(), alerts: (ui.alerts || []).slice() };
   const ss = makeSpreadsheet(sheets, ctxRef, toasts);
+  const opened = {};
+  const openById = (id) => {
+    if (!(id in sources)) throw new Error('Unexpected error while getting the method or property openById on object SpreadsheetApp.');
+    if (!opened[id]) {
+      const src = sources[id];
+      opened[id] = makeSpreadsheet(src.sheets || {}, ctxRef, toasts, src);
+    }
+    return opened[id];
+  };
+  const uiFake = makeUi(uiScript, menus, uiCalls);
   const propsFake = makeProps(props);
   const cache = makeCache();
   const logs = [];
@@ -177,16 +244,8 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
     UrlFetchApp: { fetch: (...a) => fetch(...a) },
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ss,
-      getUi: () => ({
-        createMenu: (title) => {
-          const menu = { title, items: [] };
-          const chain = {
-            addItem: (caption, fn) => { menu.items.push([caption, fn]); return chain; },
-            addToUi: () => { menus.push(menu); }
-          };
-          return chain;
-        }
-      })
+      getUi: () => uiFake,
+      openById
     },
     ContentService: {
       MimeType: { JSON: 'JSON' },
@@ -211,6 +270,9 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
     lock,
     menus,
     toasts,
+    uiCalls,
+    uiScript,
+    opened,
     logs,
     call: (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).getContent()),
     get: () => JSON.parse(ctx.doGet().getContent())

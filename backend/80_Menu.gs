@@ -3,6 +3,9 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Trading Journal')
     .addItem('Refresh app data', 'refreshAppData')
+    .addItem('Import old tracker: dry run', 'importDryRun')
+    .addItem('Import old tracker: import', 'importRun')
+    .addItem('Import old tracker: replace imported rows', 'importReplace')
     .addToUi();
 }
 

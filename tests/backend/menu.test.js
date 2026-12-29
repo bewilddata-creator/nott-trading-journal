@@ -19,7 +19,12 @@ function setup() {
 test('onOpen adds the Trading Journal menu', () => {
   const b = setup();
   b.ctx.onOpen();
-  assert.deepEqual(b.menus, [{ title: 'Trading Journal', items: [['Refresh app data', 'refreshAppData']] }]);
+  assert.deepEqual(b.menus, [{ title: 'Trading Journal', items: [
+    ['Refresh app data', 'refreshAppData'],
+    ['Import old tracker: dry run', 'importDryRun'],
+    ['Import old tracker: import', 'importRun'],
+    ['Import old tracker: replace imported rows', 'importReplace']
+  ] }]);
 });
 
 test('refreshAppData bumps the version once, under the lock, and toasts', () => {
