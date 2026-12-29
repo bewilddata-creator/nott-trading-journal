@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   pnlCardModel, countsModel, donutModel, DONUT_R, barPercents, dailyBars, DAILY_H, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
   byCountThenLabel, reviewModel, CARDS, focusAfterRemove, sizeKeyOf, sizeRows, NO_SIZE,
-  winLossModel, streakModel, fixedRows,
+  winLossModel, streakModel, fixedRows, winLossHint,
 } from '../../web/js/views/dashboard-cards.js';
 import { nameKey, typeLabel } from '../../web/js/trades/model.js';
 import { focusNext, takePendingFocus, clearPendingFocus } from '../../web/js/ui/focus.js';
@@ -185,7 +185,7 @@ test('reviewModel rounds the win-rate percent', () => {
 });
 
 test('CARDS lists the cards in order', () => {
-  assert.deepEqual(CARDS.map((c) => c.id), ['open', 'pnl', 'streaks', 'latest', 'trades', 'long-short', 'by-type', 'by-weekday', 'by-held', 'win-loss', 'by-name', 'by-size', 'by-adds']);
+  assert.deepEqual(CARDS.map((c) => c.id), ['open', 'pnl', 'latest', 'trades', 'long-short', 'by-type', 'by-weekday', 'by-held', 'win-loss', 'by-name', 'by-size', 'by-adds']);
   for (const c of CARDS) assert.equal(typeof c.render, 'function');
 });
 
@@ -321,6 +321,19 @@ test('winLossModel: only wins or only losses shows those bars and no sentence; a
   assert.equal(losses.sentence, '');
   const none = winLossModel({ trades: [], fees: [] }, TODAY, TODAY);
   assert.deepEqual(none, { empty: true, rows: [], bigRows: [], sentence: '' });
+});
+
+test('winLossModel: a typical loss smaller than the typical win is worded the other way round', () => {
+  const sentence = (...pls) => winLossModel({ trades: pls.map((pl, i) => trade(`t${i}`, { profit_loss: pl })), fees: [] }, TODAY, TODAY).sentence;
+  assert.equal(sentence(30, -20), 'You won 50% of trades (1 of 2), and a typical win was 1.5× a typical loss.');
+  assert.equal(sentence(20, -20), 'You won 50% of trades (1 of 2), but a typical loss was 1.0× a typical win.');
+});
+
+test('winLossHint: no trades says so; trades with no win or loss say that; otherwise no hint', () => {
+  const hintFor = (...pls) => winLossHint({ trades: pls.map((pl, i) => trade(`t${i}`, { profit_loss: pl })), fees: [] }, TODAY, TODAY, 'month');
+  assert.equal(hintFor(), 'No trades this month');
+  assert.equal(hintFor(0, ''), 'No wins or losses yet');
+  assert.equal(hintFor(0, -5), '');
 });
 
 test('streakModel: now, best and worst runs; empty without a decided trade', () => {

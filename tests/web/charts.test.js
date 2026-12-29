@@ -111,3 +111,35 @@ test('running chart: low and now carry their own sign', () => {
   assert.equal(m.now.sign, 'pos');
   assert.equal(runningChartModel(pts(['2026-08-01', 0]), box).now.sign, '');
 });
+
+// Does the segment a–b pass through the box? (Liang–Barsky clipping.)
+const crossesBox = ([ax, ay], [bx, by], r) => {
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[ax - bx, ax - r.left], [bx - ax, r.right - ax], [ay - by, ay - r.top], [by - ay, r.bottom - ay]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+};
+// The "now" text at the largest font (15, narrow phones): end-anchored, mono, 0.6 wide per character.
+const nowBox = ({ now }) => ({ left: now.labelX - now.label.length * 9, right: now.labelX, top: now.labelY - 12, bottom: now.labelY + 4 });
+
+test('running chart: the now label never sits on the line and stays inside the drawing', () => {
+  const shapes = {
+    // Ends just above its low, after falling from higher up (the shape of the real data).
+    nearLow: pts(['2026-08-01', 0], ['2026-09-01', 400], ['2026-10-01', -1500], ['2026-11-20', -2000], ['2026-12-10', -3758.96], ['2026-12-29', -3577.78]),
+    atBottom: pts(['2026-08-01', 0], ['2026-12-29', -900]),
+    atTop: pts(['2026-08-01', 0], ['2026-12-29', 900]),
+    fallsAtEnd: pts(['2026-08-01', 900], ['2026-12-28', 800], ['2026-12-29', -900]),
+    oneDay: pts(['2026-08-01', -5]),
+  };
+  for (const [name, points] of Object.entries(shapes)) {
+    const m = runningChartModel(points, box);
+    const r = nowBox(m);
+    const xy = m.path.split(/[ML]/).slice(1).map((s) => s.trim().split(' ').map(Number));
+    for (let i = 1; i < xy.length; i++) assert.ok(!crossesBox(xy[i - 1], xy[i], r), `${name}: segment ${i} crosses the now label`);
+    assert.ok(r.top >= 0 && r.right <= box.w && r.left >= box.pad.left, `${name}: inside the drawing`);
+  }
+});

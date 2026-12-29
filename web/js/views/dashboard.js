@@ -3,7 +3,7 @@
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
 import { periodRange } from '../analytics/periods.js';
 import { sizeGroups } from '../analytics/size-groups.js';
-import { CARDS, reviewModel, rowList, donut, donutKey, donutModel } from './dashboard-cards.js';
+import { CARDS, reviewModel, rowList, donut, donutKey, donutModel, streaksTile } from './dashboard-cards.js';
 import { runningChart, monthBars } from './charts.js';
 import { runningPnl, monthlyPnl } from '../analytics/insights.js';
 import { showNotice } from '../ui/notice.js';
@@ -75,7 +75,7 @@ function review(data, today, state, setState) {
       chartTile('Running P/L', 'All your trades: your total after each one', runningChart(runningPnl(data))),
       chartTile('P/L by month', 'Each month’s total, from the 0 line', monthBars(monthlyPnl(data, today))),
     );
-    panel.append(charts);
+    panel.append(charts, streaksTile(data));
     for (const s of reviewModel(data, today)) panel.append(reviewSection(s));
     panel.append(keyed(button('Close review', '', () => go('review', { reviewOpen: false, reviewAsk: false })), 'review-close'));
     box.append(panel);

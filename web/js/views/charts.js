@@ -32,6 +32,27 @@ const yearSuffix = (ym, crosses) => (crosses ? ` '${ym.slice(2, 4)}` : '');
 const monthName = (ym, crosses) => `${MONTHS[Number(ym.slice(5, 7)) - 1]}${yearSuffix(ym, crosses)}`;
 const crossesYear = (a, b) => a.slice(0, 4) !== b.slice(0, 4);
 
+// The "now" label ends at the drawing's right edge. Its baseline goes above the highest part of
+// the line under the label, so the text never crosses it. Sized for the largest font (15).
+const NOW_CHAR = 9;
+const NOW_GAP = 8;
+function nowLabelAt(xy, label, w) {
+  const labelX = w - 2;
+  const left = labelX - label.length * NOW_CHAR;
+  let top = xy[xy.length - 1][1];
+  for (let i = 0; i < xy.length; i++) {
+    const [x, y] = xy[i];
+    if (x < left) continue;
+    top = Math.min(top, y);
+    // The segment coming in from outside the label: where it crosses the label's left edge.
+    if (i && xy[i - 1][0] < left) {
+      const [px, py] = xy[i - 1];
+      top = Math.min(top, py + ((left - px) / (x - px)) * (y - py));
+    }
+  }
+  return { labelX, labelY: round(top - NOW_GAP) };
+}
+
 // Half a month label's width at the largest font the line chart uses (15, on narrow phones).
 const halfLabel = (label) => label.length * 4.5;
 
@@ -78,14 +99,16 @@ export function runningChartModel(points, { w, h, pad }) {
   }
   const mark = (p, word) => ({ x: xOf(p.date), y: yOf(p.cents), sign: signOf(p.cents), label: `${word} ${signed(p.cents)}` });
   const lowest = points.reduce((a, b) => (b.cents < a.cents ? b : a));
+  const xy = points.map((p) => [xOf(p.date), yOf(p.cents)]);
+  const now = mark(last, 'now');
   return {
     empty: false,
-    path: points.map((p, i) => `${i ? 'L' : 'M'}${xOf(p.date)} ${yOf(p.cents)}`).join(' '),
+    path: xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' '),
     zeroY: yOf(0),
     yTicks,
     xTicks: monthTicks(first, last.date, xOf, w),
     low: lowest.cents < 0 && lowest.cents < last.cents ? mark(lowest, 'low') : null,
-    now: mark(last, 'now'),
+    now: { ...now, ...nowLabelAt(xy, now.label, w) },
   };
 }
 
@@ -148,15 +171,12 @@ export function runningChart(points) {
   for (const t of m.xTicks) svg.append(text(t.x, h - 5, 'middle', 'chart-axis', t.label));
   svg.append(svgEl('path', { d: m.path, class: 'chart-line' }));
   const dot = (p) => svgEl('circle', { cx: p.x, cy: p.y, r: 3.5, class: `chart-dot${p.sign ? ` chart-${p.sign}` : ''}` });
-  // "low" goes under its point and "now" over its point; low is never higher than now,
-  // so the two labels cannot meet. With no "low" and "now" at the very bottom, the line comes
-  // down into it from above, so "now" goes underneath instead.
+  // "low" goes under its point, which is the bottom of the line; "now" goes above the line.
   if (m.low) {
     const anchor = m.low.x < w * 0.35 ? 'start' : m.low.x > w * 0.7 ? 'end' : 'middle';
     svg.append(dot(m.low), text(m.low.x, m.low.y + 17, anchor, valueClass(m.low.sign), m.low.label));
   }
-  const under = !m.low && m.now.y >= h - pad.bottom && m.now.y > m.zeroY;
-  svg.append(dot(m.now), text(w - 2, m.now.y + (under ? 17 : -9), 'end', valueClass(m.now.sign), m.now.label));
+  svg.append(dot(m.now), text(m.now.labelX, m.now.labelY, 'end', valueClass(m.now.sign), m.now.label));
   return box;
 }
 

@@ -341,6 +341,12 @@ input[data-sign="neg"] { color: #E8C08A; border-color: var(--pnl-negative); back
 .dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; align-items: stretch; }
 .dash-card { min-width: 0; }
 .dash-open { grid-column: 1 / -1; }
+/* Profit / loss takes two columns once the grid has at least two (2 × 280px + the 12px gap). With
+   one column a span of 2 would create a second one and overflow. */
+.dashboard { container: dashboard / inline-size; }
+@container dashboard (min-width: 572px) {
+  .dash-pnl { grid-column: span 2; }
+}
 .dash-card p { margin: 0 0 4px; }
 .dash-big { font: 600 24px/30px var(--mono); }
 .dash-range, .dash-carry { color: var(--muted); font-size: 12px; }
@@ -349,6 +355,7 @@ input[data-sign="neg"] { color: #E8C08A; border-color: var(--pnl-negative); back
 .dash-streak { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; background: var(--surface-subtle); border: 1px solid var(--outline); border-radius: 6px; }
 .dash-streak-figure { font: 600 24px/30px var(--mono); }
 .dash-streak-label { color: var(--muted); font-size: 12px; }
+.dash-streaks > p:last-child { margin: 0; }
 .dash-win-loss .dash-rows { margin-bottom: 12px; }
 .dash-win-loss .dash-sentence { margin: 0; }
 .dash-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -383,7 +390,7 @@ input[data-sign="neg"] { color: #E8C08A; border-color: var(--pnl-negative); back
 .dash-chart h3 { margin: 0 0 4px; font: 500 11px/16px var(--mono); letter-spacing: .8px; color: var(--muted); text-transform: uppercase; }
 .dash-chart > p { margin: 0 0 8px; }
 /* Review charts. Text sizes are in viewBox units, so they follow the chart's own width: each
-   renders at 10px or more. A wide month chart scrolls, starting at its newest (right) end. */
+   renders at 10px or more at the 390px phone width and up. A wide month chart scrolls, starting at its newest (right) end. */
 .chart-box { container-type: inline-size; overflow-x: auto; direction: rtl; }
 .chart { display: block; height: auto; direction: ltr; font: 500 12.5px var(--mono); }
 .chart-axis { fill: var(--muted); }
@@ -489,7 +496,15 @@ circle.donut-neg { stroke: var(--pnl-negative); }
 .donut-swatch.donut-pos { background: var(--pnl-positive); }
 .donut-swatch.donut-neg { background: var(--pnl-negative); }
 /* Breakdown rows with centre-line bars: profit grows right (teal), loss grows left (amber). */
-.dash-rows.dash-bars li { grid-template-columns: minmax(0, 7em) minmax(40px, 1fr) auto minmax(2ch, auto); gap: 6px; align-items: center; }
+/* The columns belong to the list and each row borrows them, so the bars line up down the list. */
+.dash-rows.dash-bars { grid-template-columns: minmax(0, 7em) minmax(40px, 1fr) auto minmax(2ch, auto); column-gap: 6px; }
+.dash-rows.dash-bars li { grid-template-columns: subgrid; grid-column: 1 / -1; column-gap: 6px; align-items: center; }
+.dash-bars .pnl { text-align: right; white-space: nowrap; }
+/* Without subgrid: each row has its own grid, so the P/L and count columns get a fixed width. */
+@supports not (grid-template-columns: subgrid) {
+  .dash-rows.dash-bars { grid-template-columns: minmax(0, 1fr); }
+  .dash-rows.dash-bars li { grid-template-columns: minmax(0, 7em) minmax(40px, 1fr) 11ch 3ch; }
+}
 .dash-bar { display: flex; height: 12px; }
 .dash-bar-half { width: 50%; display: flex; }
 .dash-bar-neg { justify-content: flex-end; }

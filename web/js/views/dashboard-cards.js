@@ -1,7 +1,8 @@
 // Dashboard cards: pure row builders (tested) and the CARDS list the view renders in order.
 // Reordering or removing a card means editing CARDS only.
 // Emotional rules: no year or all-time P/L on these cards (Review only). Win rate and streaks are
-// Review only too, except the sentence on Average win vs loss and the Streaks card (29 Dec 2026).
+// Review only too. The only exception on the main dashboard is the win-rate sentence on Average win
+// vs loss (29 Dec 2026); streaks stay in Review.
 import { periodRange, weekday } from '../analytics/periods.js';
 import { periodSummary, breakdown, dayPnl } from '../analytics/pnl.js';
 import { groupIndex, validateBoundaries } from '../analytics/size-groups.js';
@@ -130,8 +131,11 @@ export function winLossModel(data, from, to) {
     .map(([label, c]) => ({ label, pl: signed(c), plSign: signOf(c), cents: c }));
   let sentence = '';
   if (s.wins && s.losses) {
-    const times = (Math.abs(s.avgLossCents) / s.avgWinCents).toFixed(1);
-    sentence = `You won ${Math.round(s.winRate * 100)}% of trades (${s.wins} of ${s.wins + s.losses}), but a typical loss was ${times}× a typical win.`;
+    const won = `You won ${Math.round(s.winRate * 100)}% of trades (${s.wins} of ${s.wins + s.losses})`;
+    const loss = Math.abs(s.avgLossCents);
+    sentence = loss >= s.avgWinCents
+      ? `${won}, but a typical loss was ${(loss / s.avgWinCents).toFixed(1)}× a typical win.`
+      : `${won}, and a typical win was ${(s.avgWinCents / loss).toFixed(1)}× a typical loss.`;
   }
   return {
     empty: s.winRate === null,
@@ -139,6 +143,12 @@ export function winLossModel(data, from, to) {
     bigRows: list([['Biggest win', s.bestWinCents], ['Biggest loss', s.worstLossCents]]),
     sentence,
   };
+}
+
+// What Average win vs loss says instead of its bars; '' when there are bars to show.
+export function winLossHint(data, from, to, period) {
+  if (!hasActivity(periodSummary(data, from, to))) return emptyText(period);
+  return winLossStats(data, from, to).winRate === null ? 'No wins or losses yet' : '';
 }
 
 export function streakModel(data) {
@@ -397,7 +407,8 @@ const winLossCard = {
     const m = winLossModel(ctx.data, ctx.range.from, ctx.range.to);
     const c = card('win-loss', 'Average win vs loss');
     c.append(el('p', { className: 'dash-range' }, ctx.range.label));
-    if (m.empty) c.append(hint(emptyText(ctx.period)));
+    const instead = winLossHint(ctx.data, ctx.range.from, ctx.range.to, ctx.period);
+    if (instead) c.append(hint(instead));
     else {
       c.append(rowList(m.rows), rowList(m.bigRows));
       if (m.sentence) c.append(boldFigures(m.sentence));
@@ -406,29 +417,28 @@ const winLossCard = {
   },
 };
 
-const streakCard = {
-  id: 'streaks',
-  render(ctx) {
-    const m = streakModel(ctx.data);
-    const c = card('streaks', 'Streaks');
-    if (m.empty) {
-      c.append(hint('No trades yet'));
-      return c;
-    }
-    const tiles = el('div', { className: 'dash-tiles' });
-    for (const [label, text, sign] of [
-      ['Now', m.now, m.nowSign],
-      ['Best', m.best, m.best === '—' ? '' : 'pos'],
-      ['Worst', m.worst, m.worst === '—' ? '' : 'neg'],
-    ]) {
-      const tile = el('div', { className: 'dash-streak' });
-      tile.append(pnlSpan(text, sign, 'dash-streak-figure'), el('span', { className: 'dash-streak-label' }, label));
-      tiles.append(tile);
-    }
-    c.append(tiles, el('p', { className: 'dash-range' }, 'All your trades, in the order you closed them'));
+// Streaks, for the Review panel only: all trades, whatever the period.
+export function streaksTile(data) {
+  const m = streakModel(data);
+  const c = el('div', { className: 'tile dash-chart dash-streaks' });
+  c.append(el('h3', {}, 'Streaks'));
+  if (m.empty) {
+    c.append(hint('No trades yet'));
     return c;
-  },
-};
+  }
+  const tiles = el('div', { className: 'dash-tiles' });
+  for (const [label, text, sign] of [
+    ['Now', m.now, m.nowSign],
+    ['Best', m.best, m.best === '—' ? '' : 'pos'],
+    ['Worst', m.worst, m.worst === '—' ? '' : 'neg'],
+  ]) {
+    const tile = el('div', { className: 'dash-streak' });
+    tile.append(pnlSpan(text, sign, 'dash-streak-figure'), el('span', { className: 'dash-streak-label' }, label));
+    tiles.append(tile);
+  }
+  c.append(tiles, el('p', { className: 'dash-range' }, 'All your trades, in the order you closed them'));
+  return c;
+}
 
 // ---- position-size card with Edit groups ----
 
@@ -581,7 +591,6 @@ export const CARDS = [
       return c;
     },
   },
-  streakCard,
   {
     id: 'latest',
     render(ctx) {
