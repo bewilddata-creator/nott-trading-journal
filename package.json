@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "bundle": "node scripts/bundle-backend.js"
+    "bundle": "node scripts/bundle-backend.js",
+    "serve": "node scripts/serve.js"
   }
 }

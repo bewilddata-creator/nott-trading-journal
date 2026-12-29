@@ -1,4 +1,4 @@
-import { WEB_APP_URLS, OAUTH_CLIENT_ID, pickWebAppUrl } from './config.js';
+import { WEB_APP_URLS, OAUTH_CLIENT_ID, pickWebAppUrl, usingDev } from './config.js';
 import { createApi } from './api.js';
 import { createStore } from './store.js';
 import { createSync } from './sync.js';
@@ -227,6 +227,7 @@ function boot() {
     email: session.getEmail(),
     onSignOut: signOut,
     onRetry: () => sync.flush(),
+    dev: usingDev(location.hostname, WEB_APP_URLS),
   });
   data = store.applyQueue(sync.cached());
   setStatus(sync.status());

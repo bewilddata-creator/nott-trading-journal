@@ -27,13 +27,15 @@ function el(tag, props = {}, text) {
 }
 
 // Builds the shell into root and returns the <main> element for page content.
-export function renderShell(root, { email, onSignOut, onRetry }) {
+// dev: the app talks to the dev backend, so a DEV badge sits next to the app name.
+export function renderShell(root, { email, onSignOut, onRetry, dev = false }) {
   retryHandler = onRetry;
   root.replaceChildren();
 
   const header = el('header', { className: 'topbar' });
   header.append(el('span', { className: 'dot' }), el('h1', {}, 'Trading Journal'));
   header.firstChild.setAttribute('aria-hidden', 'true');
+  if (dev) header.append(el('span', { className: 'dev-badge', title: 'Using the dev backend' }, 'DEV'));
 
   const nav = el('nav', { className: 'nav' });
   nav.setAttribute('aria-label', 'Pages');
