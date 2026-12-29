@@ -267,6 +267,10 @@ input[data-sign="neg"] { color: #E8C08A; border-color: var(--pnl-negative); back
 @media (max-width: 480px) {
   #app { padding: 12px; }
   .nav a, .settings-link { padding: 6px 8px; }
+  /* Two rows on a phone (Nott, 29 Dec 2026): Dashboard, Calendar / Trade logging, Fee logging, Sheet.
+     The empty full-width ::before sits between the 2nd and 3rd links and forces the break. */
+  .nav::before { content: ""; flex-basis: 100%; order: 1; }
+  .nav a:nth-child(n+3) { order: 2; }
 }
 
 /* Sheet page */
