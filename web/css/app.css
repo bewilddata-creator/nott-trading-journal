@@ -159,6 +159,18 @@ input, select, textarea {
   width: 100%;
 }
 input[type="date"] { color-scheme: dark; }
+/* iPhone Safari gives date boxes their own minimum width and pushes them past the right edge
+   (Nott, 29 Dec 2026). Drop the native box styling so they fit their column like other inputs;
+   tapping still opens the date picker. */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  max-width: 100%;
+  min-height: 34px;
+  text-align: left;
+}
+input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 input:focus, select:focus, textarea:focus { outline: 1px solid var(--primary); outline-offset: 0; border-color: var(--primary); }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--pnl-negative); }
 textarea { resize: vertical; }
