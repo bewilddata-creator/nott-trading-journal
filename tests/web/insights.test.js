@@ -42,6 +42,13 @@ test('win/loss stats: nulls when a side or everything is missing', () => {
   });
 });
 
+test('win/loss stats: only losses', () => {
+  const s = winLossStats({ trades: [trade('a', { profit_loss: -10 })], fees: [] }, null, null);
+  assert.equal(s.avgWinCents, null);
+  assert.equal(s.bestWinCents, null);
+  assert.equal(s.winRate, 0);
+});
+
 test('win/loss stats: only closed trades sold inside the range', () => {
   const data = {
     trades: [
@@ -106,8 +113,10 @@ test('weekday key is the day sold, Monday first', () => {
   assert.equal(weekdayKey(trade('a', { date_sold: '2026-12-14' })), 'Mon');
 });
 
-test('weekday key of an unsold trade (a fee linked to an open position) is the day opened', () => {
-  assert.equal(weekdayKey(trade('a', { status: 'open', date_opened: '2026-12-13', date_sold: '' })), 'Sun');
+test('weekday and held keys are null for an unsold trade', () => {
+  const open = trade('a', { status: 'open', date_sold: '' });
+  assert.equal(weekdayKey(open), null);
+  assert.equal(heldKey(open), null);
 });
 
 test('held key buckets days from opened to sold', () => {
@@ -121,7 +130,6 @@ test('held key buckets days from opened to sold', () => {
   assert.equal(held('2026-12-01'), '4+ days');
   assert.equal(held(''), 'Same day');
   assert.equal(held('2027-01-02'), 'Same day');
-  assert.equal(held('2026-12-01', ''), 'Same day');
 });
 
 test('running P/L: one point per date with a trade or a fee, fees included', () => {

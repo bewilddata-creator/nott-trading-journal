@@ -1,10 +1,9 @@
 // Maths behind the dashboard and Review charts. Amounts are whole cents; null from/to means no limit.
 // A trade's result is its P/L plus linked fees; a 0 result or a blank P/L is neither win nor loss.
-import { centsOf, netResultCents } from './pnl.js';
+// The weekday and held keys are null for unsold trades.
+import { centsOf, netResultCents, closedInRange } from './pnl.js';
 import { weekday } from './periods.js';
 import { daysBetween } from '../dates.js';
-
-const closed = (data) => (data.trades || []).filter((t) => t.status === 'closed' && t.date_sold);
 
 // Closed trades that won or lost, each with its result.
 function decided(data, trades) {
@@ -15,8 +14,7 @@ function decided(data, trades) {
 }
 
 export function winLossStats(data, from, to) {
-  const trades = closed(data).filter((t) => (from == null || t.date_sold >= from) && (to == null || t.date_sold <= to));
-  const results = decided(data, trades).map((r) => r.cents);
+  const results = decided(data, closedInRange(data, from, to)).map((r) => r.cents);
   const wins = results.filter((c) => c > 0);
   const losses = results.filter((c) => c < 0);
   const mean = (a) => (a.length ? Math.round(a.reduce((n, x) => n + x, 0) / a.length) : null);
@@ -41,7 +39,7 @@ const oldestFirst = (a, b) =>
 export function streaks(data) {
   let current = null;
   const longest = { W: 0, L: 0 };
-  for (const { cents } of decided(data, closed(data).sort(oldestFirst))) {
+  for (const { cents } of decided(data, closedInRange(data, null, null).sort(oldestFirst))) {
     const kind = cents > 0 ? 'W' : 'L';
     current = { kind, n: current?.kind === kind ? current.n + 1 : 1 };
     longest[kind] = Math.max(longest[kind], current.n);
@@ -51,16 +49,17 @@ export function streaks(data) {
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-// The day sold. breakdown() also asks about open positions that have fees: those use the day opened.
+// The day sold.
 export function weekdayKey(trade) {
-  return WEEKDAYS[(weekday(trade.date_sold || trade.date_opened) + 6) % 7];
+  return trade.date_sold ? WEEKDAYS[(weekday(trade.date_sold) + 6) % 7] : null;
 }
 
 export const HELD = ['Same day', '1 day', '2–3 days', '4+ days'];
 
-// Missing or back-to-front dates count as the same day.
+// A missing open date or back-to-front dates count as the same day.
 export function heldKey(trade) {
-  const days = trade.date_opened && trade.date_sold ? daysBetween(trade.date_opened, trade.date_sold) : 0;
+  if (!trade.date_sold) return null;
+  const days = trade.date_opened ? daysBetween(trade.date_opened, trade.date_sold) : 0;
   if (days >= 4) return HELD[3];
   if (days >= 2) return HELD[2];
   return days === 1 ? HELD[1] : HELD[0];
@@ -70,7 +69,7 @@ export function heldKey(trade) {
 function totalsBy(data, keyOf) {
   const totals = new Map();
   const add = (date, cents) => totals.set(keyOf(date), (totals.get(keyOf(date)) || 0) + cents);
-  for (const t of closed(data)) add(t.date_sold, centsOf(t.profit_loss));
+  for (const t of closedInRange(data, null, null)) add(t.date_sold, centsOf(t.profit_loss));
   for (const f of data.fees || []) if (f.date) add(f.date, centsOf(f.amount));
   return totals;
 }

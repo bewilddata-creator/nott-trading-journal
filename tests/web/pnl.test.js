@@ -121,3 +121,15 @@ test('breakdowns add up to the period P/L for name, type and adds keys', () => {
   const all = periodSummary(data, null, null);
   assert.equal(breakdownTotal(breakdown(data, null, null, (t) => t.type)), all.plCents);
 });
+
+test('breakdown: a fee whose linked trade has a null key is shared', () => {
+  const data = {
+    trades: [
+      { id: 'a', status: 'closed', date_sold: '2026-12-10', profit_loss: 10 },
+      { id: 'b', status: 'open', date_sold: '', profit_loss: '' },
+    ],
+    fees: [{ id: 'f', date: '2026-12-10', trade_id: 'b', amount: -3 }],
+  };
+  const b = breakdown(data, null, null, (t) => (t.date_sold ? 'sold' : null));
+  assert.deepEqual(b, { rows: [{ key: 'sold', plCents: 1000, count: 1 }], sharedCents: -300 });
+});

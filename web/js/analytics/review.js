@@ -1,4 +1,5 @@
-import { periodSummary, netResultCents, breakdown, centsOf } from './pnl.js';
+import { periodSummary, breakdown, centsOf } from './pnl.js';
+import { winLossStats } from './insights.js';
 import { GRADE_NAMES } from '../trades/model.js';
 
 function blank(v) {
@@ -24,26 +25,17 @@ export function reviewStats(data, { from, to }) {
     else carry.notSureCents += c;
   }
 
-  const wins = [];
-  const losses = [];
-  for (const t of summary.trades) {
-    if (blank(t.profit_loss)) continue;
-    const net = netResultCents(t, data.fees);
-    if (net > 0) wins.push(net);
-    else if (net < 0) losses.push(net);
-  }
-  const mean = (a) => (a.length ? Math.round(a.reduce((n, x) => n + x, 0) / a.length) : null);
-  const decided = wins.length + losses.length;
+  const { wins, losses, winRate, avgWinCents, avgLossCents } = winLossStats(data, from, to);
 
   const by = (keyOf) => breakdown(data, from, to, keyOf);
   return {
     plCents: summary.plCents,
     carry,
-    wins: wins.length,
-    losses: losses.length,
-    winRate: decided ? wins.length / decided : null,
-    avgWinCents: mean(wins),
-    avgLossCents: mean(losses),
+    wins,
+    losses,
+    winRate,
+    avgWinCents,
+    avgLossCents,
     byStrategy: by((t) => (blank(t.strategy) ? 'No strategy' : t.strategy)),
     byRuleBreak: by((t) => (blank(t.rule_break) ? 'No' : t.rule_break)),
     byGrade: by((t) => GRADE_NAMES[t.grade] || 'No grade'),

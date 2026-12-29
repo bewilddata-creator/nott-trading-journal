@@ -17,7 +17,7 @@ export function centsOf(v) {
 const plOf = (trade) => centsOf(trade.profit_loss);
 const feeCents = (fee) => centsOf(fee.amount);
 
-function closedInRange(data, from, to) {
+export function closedInRange(data, from, to) {
   return (data.trades || []).filter((t) => t.status === 'closed' && within(t.date_sold, from, to));
 }
 
@@ -71,8 +71,10 @@ export function breakdown(data, from, to, keyOf) {
   let sharedCents = 0;
   for (const f of feesInRange(data, from, to)) {
     const linked = f.trade_id === '' || f.trade_id == null ? undefined : byId.get(f.trade_id);
-    if (linked) row(keyOf(linked)).plCents += feeCents(f);
-    else sharedCents += feeCents(f);
+    // A null key means the linked trade has no row (e.g. unsold), so its fee is shared.
+    const key = linked ? keyOf(linked) : null;
+    if (key === null) sharedCents += feeCents(f);
+    else row(key).plCents += feeCents(f);
   }
   return { rows: [...rows.values()], sharedCents };
 }
