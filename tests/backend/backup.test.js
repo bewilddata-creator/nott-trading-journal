@@ -37,18 +37,19 @@ test('nightlyBackup does not copy into a folder that is in the trash', () => {
 
 test('nightlyBackup trashes backups created more than 30 days ago and keeps the rest', () => {
   const b = setup({ folders: [{ name: FOLDER, files: [
-    { name: 'Journal backup old', created: NOW - 31 * DAY },
-    { name: 'Journal backup just over', created: NOW - 30 * DAY - 1000 },
-    { name: 'Journal backup exactly 30', created: NOW - 30 * DAY },
-    { name: 'Journal backup recent', created: NOW - DAY }
+    { name: 'Journal backup 2026-11-21', created: NOW - 31 * DAY },
+    { name: 'Journal backup 2026-11-22', created: NOW - 30 * DAY - 1000 },
+    { name: 'Journal backup 2026-11-23', created: NOW - 30 * DAY },
+    { name: 'Journal backup 2026-12-22', created: NOW - DAY }
   ] }] });
   b.ctx.nightlyBackup();
   assert.deepEqual(live(b.drive.folders[0]),
-    ['Journal backup exactly 30', 'Journal backup recent', 'Journal backup 2026-12-23']);
+    ['Journal backup 2026-11-23', 'Journal backup 2026-12-22', 'Journal backup 2026-12-23']);
 });
 
 test('nightlyBackup never trashes old files that are not backups of this Sheet', () => {
-  const names = ['notes.txt', 'Journal', 'Other backup 2026-01-01', 'Copy of Journal backup 2026-01-01'];
+  const names = ['notes.txt', 'Journal', 'Other backup 2026-01-01', 'Copy of Journal backup 2026-01-01',
+    'Journal backup before import', 'Journal backup 2026-08-10 KEEP'];
   const b = setup({ folders: [
     { name: FOLDER, files: names.map((name) => ({ name, created: NOW - 90 * DAY })) },
     { name: 'Elsewhere', files: [{ name: 'Journal backup 2026-01-01', created: NOW - 90 * DAY }] }
@@ -56,6 +57,15 @@ test('nightlyBackup never trashes old files that are not backups of this Sheet',
   b.ctx.nightlyBackup();
   assert.deepEqual(live(b.drive.folders[0]), [...names, 'Journal backup 2026-12-23']);
   assert.deepEqual(live(b.drive.folders[1]), ['Journal backup 2026-01-01']);
+});
+
+test('nightlyBackup trashes nothing when the copy fails', () => {
+  const b = setup({ folders: [{ name: FOLDER, files: [
+    { name: 'Journal backup 2026-01-01', created: NOW - 90 * DAY }
+  ] }] });
+  b.ctx.DriveApp.getFileById = () => ({ makeCopy: () => { throw new Error('Drive is full'); } });
+  assert.throws(() => b.ctx.nightlyBackup(), /Drive is full/);
+  assert.deepEqual(live(b.drive.folders[0]), ['Journal backup 2026-01-01']);
 });
 
 test('nightlyBackup needs no UI', () => {
@@ -73,6 +83,7 @@ test('installBackupTrigger twice leaves one daily 03:00 Bangkok trigger, and toa
   assert.equal(mine.length, 1);
   assert.equal(mine[0].everyDays, 1);
   assert.equal(mine[0].atHour, 3);
+  assert.equal(mine[0].nearMinute, 0);
   assert.equal(mine[0].timezone, 'Asia/Bangkok');
   assert.equal(b.scriptApp.triggers.filter((t) => t.handler === 'somethingElse').length, 1);
   assert.deepEqual(b.toasts, [

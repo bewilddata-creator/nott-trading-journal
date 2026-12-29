@@ -260,6 +260,7 @@ function makeScriptApp(handlers) {
         timeBased: () => builder,
         everyDays: (n) => { spec.everyDays = n; return builder; },
         atHour: (h) => { spec.atHour = h; return builder; },
+        nearMinute: (m) => { spec.nearMinute = m; return builder; },
         inTimezone: (tz) => { spec.timezone = tz; return builder; },
         create: () => addTrigger(spec)
       };

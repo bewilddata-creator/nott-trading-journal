@@ -14,8 +14,10 @@ function nightlyBackup() {
   var files = folder.getFiles();
   while (files.hasNext()) {
     var file = files.next();
-    // Only this Sheet's backups: anything else kept in the folder is left alone.
-    if (file.getName().indexOf(prefix) === 0 && file.getDateCreated().getTime() < cutoff) file.setTrashed(true);
+    // Only this Sheet's dated copies: hand-named files and anything else in the folder are left alone.
+    var name = file.getName();
+    var isCopy = name.indexOf(prefix) === 0 && /^\d{4}-\d{2}-\d{2}$/.test(name.slice(prefix.length));
+    if (isCopy && file.getDateCreated().getTime() < cutoff) file.setTrashed(true);
   }
 }
 
@@ -34,6 +36,6 @@ function installBackupTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'nightlyBackup') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('nightlyBackup').timeBased().everyDays(1).atHour(3).inTimezone(TZ).create();
+  ScriptApp.newTrigger('nightlyBackup').timeBased().everyDays(1).atHour(3).nearMinute(0).inTimezone(TZ).create();
   SpreadsheetApp.getActiveSpreadsheet().toast('Nightly backup is on.', 'Trading Journal');
 }
