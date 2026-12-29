@@ -6,6 +6,7 @@ function onOpen() {
     .addItem('Import old tracker: dry run', 'importDryRun')
     .addItem('Import old tracker: import', 'importRun')
     .addItem('Import old tracker: replace imported rows', 'importReplace')
+    .addItem('Turn on nightly backup', 'installBackupTrigger')
     .addToUi();
 }
 

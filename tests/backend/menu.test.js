@@ -23,7 +23,8 @@ test('onOpen adds the Trading Journal menu', () => {
     ['Refresh app data', 'refreshAppData'],
     ['Import old tracker: dry run', 'importDryRun'],
     ['Import old tracker: import', 'importRun'],
-    ['Import old tracker: replace imported rows', 'importReplace']
+    ['Import old tracker: replace imported rows', 'importReplace'],
+    ['Turn on nightly backup', 'installBackupTrigger']
   ] }]);
 });
 

@@ -191,18 +191,99 @@ function makeUi(script, menus, uiCalls) {
   };
 }
 
+// Drive iterators: hasNext() / next(), over a snapshot.
+function iterate(items) {
+  const rest = items.slice();
+  return {
+    hasNext: () => rest.length > 0,
+    next: () => {
+      if (!rest.length) throw new Error('Cannot retrieve the next object: iterator has reached the end.');
+      return rest.shift();
+    }
+  };
+}
+
+// folders: [{ name, trashed, files: [{ name, created: ms, trashed }] }]. Like the real DriveApp,
+// lookups by name and folder listings include trashed items.
+function makeDrive(folders, ctxRef, now) {
+  const drive = { folders: [] };
+  const addFile = (folder, { name, created = now, trashed = false, sourceId = null }) => {
+    const file = {
+      name, created, trashed, sourceId,
+      getName: () => file.name,
+      getDateCreated: () => new ctxRef.ctx.Date(file.created),
+      setTrashed: (t) => { file.trashed = t; return file; }
+    };
+    folder.files.push(file);
+    return file;
+  };
+  const addFolder = ({ name, trashed = false, files = [] }) => {
+    const folder = {
+      name, trashed, files: [],
+      getName: () => folder.name,
+      isTrashed: () => folder.trashed,
+      getFiles: () => iterate(folder.files)
+    };
+    files.forEach((f) => addFile(folder, f));
+    drive.folders.push(folder);
+    return folder;
+  };
+  folders.forEach(addFolder);
+  drive.api = {
+    getFoldersByName: (name) => iterate(drive.folders.filter((f) => f.name === name)),
+    createFolder: (name) => addFolder({ name }),
+    getFileById: (id) => ({
+      makeCopy: (name, folder) => addFile(folder, { name, sourceId: id })
+    })
+  };
+  return drive;
+}
+
+function makeScriptApp(handlers) {
+  const app = { triggers: [] };
+  const addTrigger = (spec) => {
+    const trigger = { ...spec, getHandlerFunction: () => spec.handler };
+    app.triggers.push(trigger);
+    return trigger;
+  };
+  handlers.forEach((handler) => addTrigger({ handler }));
+  app.api = {
+    getProjectTriggers: () => app.triggers.slice(),
+    deleteTrigger: (t) => {
+      const i = app.triggers.indexOf(t);
+      if (i < 0) throw new Error('Unknown trigger');
+      app.triggers.splice(i, 1);
+    },
+    newTrigger: (handler) => {
+      const spec = { handler };
+      const builder = {
+        timeBased: () => builder,
+        everyDays: (n) => { spec.everyDays = n; return builder; },
+        atHour: (h) => { spec.atHour = h; return builder; },
+        inTimezone: (tz) => { spec.timezone = tz; return builder; },
+        create: () => addTrigger(spec)
+      };
+      return builder;
+    }
+  };
+  return app;
+}
+
 function defaultFetch() {
   throw new Error('UrlFetchApp.fetch called without a fetch fake');
 }
 
 // sources: { [id]: { sheets, backgrounds, timeZone, name } } for SpreadsheetApp.openById.
-export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch = defaultFetch, sources = {}, ui = {} } = {}) {
+export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch = defaultFetch, sources = {}, ui = {}, sheetName = 'Sheet', folders = [], triggers = [] } = {}) {
   const ctxRef = {};
   const menus = [];
   const toasts = [];
   const uiCalls = [];
   const uiScript = { prompts: (ui.prompts || []).slice(), alerts: (ui.alerts || []).slice() };
-  const ss = makeSpreadsheet(sheets, ctxRef, toasts);
+  const ss = makeSpreadsheet(sheets, ctxRef, toasts, { name: sheetName });
+  ss.getId = () => 'active-sheet-id';
+  const drive = makeDrive(folders, ctxRef, now);
+  const scriptApp = makeScriptApp(triggers);
   const opened = {};
   const openById = (id) => {
     if (!(id in sources)) throw new Error('Unexpected error while getting the method or property openById on object SpreadsheetApp.');
@@ -247,6 +328,8 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
       getUi: () => uiFake,
       openById
     },
+    DriveApp: drive.api,
+    ScriptApp: scriptApp.api,
     ContentService: {
       MimeType: { JSON: 'JSON' },
       createTextOutput: (text) => ({
@@ -272,6 +355,8 @@ export function loadBackend({ sheets = {}, props = {}, now = Date.now(), fetch =
     toasts,
     uiCalls,
     uiScript,
+    drive,
+    scriptApp,
     opened,
     logs,
     call: (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).getContent()),
