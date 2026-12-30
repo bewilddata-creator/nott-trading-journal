@@ -122,7 +122,7 @@ export function feeRows(data, today) {
     }
     const n = Number(f.amount);
     return {
-      id: f.id, date: formatDateLong(f.date), position,
+      id: f.id, date: formatDateLong(f.date), position, feeType: str(f.fee_type),
       type: typeLabel.get(f.fee_type) || str(f.fee_type),
       amount: formatSigned(n), amountSign: n < 0 ? 'neg' : n > 0 ? 'pos' : '',
       note: str(f.note)
@@ -130,13 +130,20 @@ export function feeRows(data, today) {
   });
 }
 
-export function monthTotal(data, today) {
+// This month's fees, by fee type; 'both' (and anything unknown) is "not sure", so the three add up.
+export function feeTotals(data, today) {
   const month = str(today).slice(0, 7);
-  let total = 0;
+  const zero = () => ({ cents: 0, count: 0 });
+  const totals = { month: zero(), funding: zero(), trading: zero(), notSure: zero() };
   for (const f of (data && data.fees) || []) {
     if (str(f.date).slice(0, 7) !== month) continue;
     const n = Number(f.amount);
-    if (Number.isFinite(n)) total += toCents(n);
+    if (!Number.isFinite(n)) continue;
+    const type = f.fee_type === 'funding' || f.fee_type === 'trading' ? f.fee_type : 'notSure';
+    for (const t of [totals.month, totals[type]]) {
+      t.cents += toCents(n);
+      t.count += 1;
+    }
   }
-  return formatSigned(total / 100);
+  return totals;
 }

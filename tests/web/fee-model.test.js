@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FEE_TYPES, SHARED, emptyFee, fromFee, positionOptions, validateFee, feeWarning,
-  amountEcho, toFeePayload, feeRows, monthTotal, rollFeeToToday
+  amountEcho, toFeePayload, feeRows, feeTotals, rollFeeToToday
 } from '../../web/js/fees/model.js';
 
 const TODAY = '2026-12-10';
@@ -120,6 +120,7 @@ test('feeRows', () => {
   assert.equal(rows[0].amount, '−2.80');
   assert.equal(rows[2].position, 'All open positions');
   assert.equal(rows[2].type, 'Both / not sure');
+  assert.deepEqual(rows.map((r) => r.feeType), ['trading', 'trading', 'both', 'funding']);
   assert.equal(rows[2].amount, '+0.85');
   assert.equal(rows[3].position, 'SOL Short · opened 1 Dec');
   assert.equal(rows[3].type, 'Funding');
@@ -129,15 +130,31 @@ test('feeRows', () => {
   assert.equal(feeRows({ trades: [], fees: [{ id: 'z', date: TODAY, trade_id: '', fee_type: 'both', amount: 0 }] }, TODAY)[0].amountSign, '');
 });
 
-test('monthTotal', () => {
+test('feeTotals: the current month, by fee type', () => {
   const fees = [
-    { date: '2026-12-01', amount: -3.2 }, { date: '2026-12-09', amount: -2.8 }, { date: '2026-12-10', amount: 0.85 },
-    { date: '2026-11-30', amount: -100 }, { date: '2025-12-05', amount: -100 }
+    { date: '2026-12-01', fee_type: 'funding', amount: -10 },
+    { date: '2026-12-09', fee_type: 'funding', amount: -5 },
+    { date: '2026-12-10', fee_type: 'trading', amount: -3 },
+    { date: '2026-11-30', fee_type: 'funding', amount: -100 },
+    { date: '2025-12-05', fee_type: 'trading', amount: -100 }
   ];
-  assert.equal(monthTotal({ fees }, TODAY), '−5.15');
-  assert.equal(monthTotal({ fees: [] }, TODAY), '0.00');
-  assert.equal(monthTotal({ fees: [{ date: TODAY, amount: 1.005 }, { date: TODAY, amount: 0.145 }] }, TODAY), '+1.16');
-  assert.equal(monthTotal({ fees: [{ date: '2026-12-01', amount: 0.1 }, { date: '2026-12-02', amount: 0.2 }, { date: '2026-12-03', amount: -0.3 }] }, TODAY), '0.00');
+  assert.deepEqual(feeTotals({ fees }, TODAY), {
+    month: { cents: -1800, count: 3 }, funding: { cents: -1500, count: 2 },
+    trading: { cents: -300, count: 1 }, notSure: { cents: 0, count: 0 }
+  });
+});
+
+test('feeTotals: no fees is all zero', () => {
+  const zero = { cents: 0, count: 0 };
+  assert.deepEqual(feeTotals({ fees: [] }, TODAY), { month: zero, funding: zero, trading: zero, notSure: zero });
+  assert.deepEqual(feeTotals(undefined, TODAY).month, zero);
+});
+
+test('feeTotals: adds in whole cents, "both" counts as not sure', () => {
+  const t = (amounts) => feeTotals({ fees: amounts.map((amount) => ({ date: TODAY, fee_type: 'both', amount })) }, TODAY);
+  assert.equal(t([1.005, 0.145]).month.cents, 116);
+  assert.equal(t([0.1, 0.2, -0.3]).month.cents, 0);
+  assert.deepEqual(t([-2]).notSure, { cents: -200, count: 1 });
 });
 
 test('validateFee: position must be shared or an existing trade when data is given', () => {

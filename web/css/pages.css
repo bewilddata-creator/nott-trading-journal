@@ -195,3 +195,68 @@
   .dock .btn { flex: 1; padding: 0 12px; box-shadow: 0 14px 30px -14px rgba(24,32,52,.5); }
   .dock .btn.back { flex: 0 0 80px; }
 }
+
+/* ---------- Fee logging ---------- */
+.fees-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.fees-page > .cols > .fee-form { align-self: start; }
+.fee-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.fee-stat { min-width: 0; background: var(--soft); border-radius: 16px; padding: 14px 16px; }
+.fee-stat span { display: block; font-size: 13px; color: var(--ink2); }
+.fee-stat b { display: block; font-size: 26px; overflow-wrap: anywhere; }
+
+.fee-scroll { overflow-x: auto; margin: 0 -20px -20px; border-radius: 0 0 var(--r) var(--r); }
+.fee-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.fee-table th { padding: 8px 10px; text-align: left; font-size: 12px; color: var(--ink2); white-space: nowrap; }
+.fee-table td { padding: 11px 10px; border-top: 1px solid var(--hair); }
+.fee-table th:first-child, .fee-table td:first-child { padding-left: 20px; }
+.fee-table th:last-child, .fee-table td:last-child { padding-right: 20px; }
+.fee-table .num { text-align: right; white-space: nowrap; }
+.fee-table .nowrap { white-space: nowrap; }
+.fee-table .amount { font-weight: 800; }
+.fee-position { min-width: 110px; }
+.fee-note { min-width: 120px; overflow-wrap: anywhere; color: var(--ink2); }
+.fee-note span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: pre-wrap; }
+.fee-table tbody tr:hover td { background: var(--soft); }
+.fee-table.slide tbody tr { animation: feeSlide .5s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes feeSlide { from { opacity: 0; transform: translateX(-14px); } }
+
+/* The form: a card on the laptop, the bottom sheet's content on the phone. */
+.fee-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.fee-form h2 { margin: 0; }
+.fee-form .field { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.fee-form .field > label, .fee-form .field > .label { font-size: 13px; line-height: 18px; }
+.fee-form input[inputmode] { text-align: left; }
+.fee-form .field-hint:empty { display: none; }
+.fee-form .field-hint { font-size: 13px; }
+.fee-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.fee-form .seg { align-self: stretch; }
+.fee-form .seg button { flex: 1; padding: 0 8px; }
+.fee-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.fee-actions .saved { margin-right: auto; }
+.fee-actions .danger { color: var(--red-ink); }
+
+/* One column when two would squeeze the table; the form comes first, as before. */
+@media (max-width: 1040px) {
+  .fees-page > .cols { grid-template-columns: minmax(0, 1fr); }
+  .fees-page > .cols > .fee-form { order: -1; }
+}
+
+@media (max-width: 699.98px) {
+  .fees-page { gap: 14px; }
+  .fees-page > .hello { margin: 0 2px; }
+  .fees-page > .hello h1 { display: none; } /* the top bar names the page */
+  .fees-page .fee-totals { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; }
+  .fee-totals::-webkit-scrollbar { display: none; }
+  .fees-page .fee-stat { flex: 1 0 42%; scroll-snap-align: start; background: var(--card); border: 1px solid var(--hair); border-radius: 20px; box-shadow: var(--shadow); }
+  .fees-page .fee-stat b { font-size: 22px; }
+  .fees-page > .btn.wide { min-height: 48px; flex: none; }
+  .fee-list button.li { grid-template-columns: 74px minmax(0, 1fr) auto; }
+  .fee-list .pill { justify-self: start; }
+  .fee-list .nm { overflow-wrap: anywhere; }
+  .fee-list .end { white-space: nowrap; }
+  .bsheet .fee-form .btn { min-height: 48px; }
+  .bsheet .fee-form input:not([type="checkbox"]), .bsheet .fee-form select { min-height: 48px; }
+  .bsheet .fee-actions .btn.pri { flex: 1 1 100%; order: -1; }
+  .bsheet .fee-actions .btn:not(.pri) { flex: 1; }
+  .bsheet .fee-actions .saved { display: none; }
+}

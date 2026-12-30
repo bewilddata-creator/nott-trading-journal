@@ -98,17 +98,43 @@ function buildSheet() {
 }
 
 function behind(inert) {
-  const app = document.getElementById('app');
-  if (app) app.inert = inert;
+  // Everything behind the sheet, except a notice: its Reload and Dismiss must stay usable.
+  for (const node of document.getElementById('app')?.children ?? []) {
+    if (!node.classList.contains('notice')) node.inert = inert;
+  }
 }
 
-export function openSheet(nodes, { onClose } = {}) {
+// The dialog is named by the content's heading, else by `label`.
+function nameSheet(label) {
+  const heading = sheet.querySelector('h2');
+  if (heading) {
+    heading.id ||= 'bsheet-title';
+    sheet.setAttribute('aria-labelledby', heading.id);
+    sheet.removeAttribute('aria-label');
+  } else {
+    sheet.removeAttribute('aria-labelledby');
+    sheet.setAttribute('aria-label', label);
+  }
+}
+
+// Hands over the open sheet's onClose once. Cleared first, so an onClose that opens or closes
+// a sheet itself cannot run it again or disturb the new one.
+function takeClosed() {
+  const then = closed;
+  closed = null;
+  return then;
+}
+
+// onClose({ byRoute }) runs when the sheet closes or is replaced by another.
+export function openSheet(nodes, { onClose, label = 'Details' } = {}) {
   if (!sheet) buildSheet();
-  if (isOpen) closed?.();
-  else opener = document.activeElement;
+  if (isOpen) takeClosed()?.({ byRoute: false });
+  // Still false if that onClose closed the sheet; its opener then has the focus again.
+  if (!isOpen) opener = document.activeElement;
   isOpen = true;
   closed = onClose ?? null;
   sheet.replaceChildren(el('div', { className: 'grab', 'aria-hidden': 'true' }), ...[nodes].flat());
+  nameSheet(label);
   sheet.inert = false;
   behind(true);
   void sheet.offsetWidth; // so the slide up runs the first time too
@@ -119,18 +145,17 @@ export function openSheet(nodes, { onClose } = {}) {
   sheet.focus({ preventScroll: true });
 }
 
-export function closeSheet() {
+// byRoute: the page under the sheet is changing (or signing out), not the person closing it.
+export function closeSheet({ byRoute = false } = {}) {
   if (!isOpen) return;
   isOpen = false;
   sheet.classList.remove('on');
   shade.classList.remove('on');
   sheet.inert = true;
   behind(false);
-  if (opener?.isConnected) opener.focus({ preventScroll: true });
+  if (!byRoute && opener?.isConnected) opener.focus({ preventScroll: true });
   opener = null;
-  const then = closed;
-  closed = null;
-  then?.();
+  takeClosed()?.({ byRoute });
 }
 
 const TOAST_MS = 2200;

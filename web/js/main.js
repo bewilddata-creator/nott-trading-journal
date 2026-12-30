@@ -23,6 +23,7 @@ import { onLayoutChange } from './ui/layout.js';
 import { visitKey, shouldAnimate } from './ui/motion.js';
 import { renderFortune } from './views/fortune.js';
 import { setTrail } from './ui/coins.js';
+import { closeSheet } from './ui/kit.js';
 import { readTrailPref } from './fortune/model.js';
 
 const root = document.getElementById('app');
@@ -124,6 +125,7 @@ let currentHash = location.hash;
 let previousHash = '';
 function routeChanged() {
   normalizeLocation();
+  closeSheet({ byRoute: true }); // before the next page draws, which may open its own
   if (location.hash !== currentHash && leavingUnsavedSettings()) return;
   if (location.hash !== currentHash) {
     previousHash = currentHash;
@@ -249,6 +251,7 @@ function renderRoute() {
 
 function showLogin(message = null) {
   hideTip();
+  closeSheet({ byRoute: true }); // never leave the page behind inert
   discardSettings(); // signed out (or the session ended): unsaved Settings changes go
   closeDashExtras();
   clearPendingFocus();
