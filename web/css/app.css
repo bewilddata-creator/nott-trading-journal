@@ -440,3 +440,16 @@ dialog.choice p { margin: 0 0 16px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .card { opacity: 1; }
 }
+
+/* iOS before 16.2 has no color-mix(): plain colours instead. An earlier plain declaration would not do, as a value with var() is only rejected after it has already won. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  :root { --green-tint: #E1F1E7; --red-tint: #FCEAE8; --blue-tint: #E5F0FC; --orange-tint: #F9E9D9; }
+  :focus-visible, input:is([type="checkbox"], [type="radio"]):focus-visible { outline-color: rgba(94,159,230,.55); }
+  input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px rgba(94,159,230,.22); }
+  .tag.sh { background: #FAEBDD; }
+  .topbar { background: rgba(245,246,248,.78); }
+  @media (max-width: 699.98px) {
+    .topbar { background: rgba(245,246,248,.8); }
+    .tabbar { background: rgba(255,255,255,.86); }
+  }
+}

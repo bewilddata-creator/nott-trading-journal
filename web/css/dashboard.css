@@ -270,3 +270,8 @@ circle.donut-neg { stroke: var(--red); }
 .phone-dash .dash-review .dash-grid { grid-template-columns: minmax(0, 1fr); }
 /* The focused Review heading lands under the header and the sticky switch, not behind it. */
 .phone-dash .dash-review .sect h2 { scroll-margin-top: 60px; }
+
+/* iOS before 16.2 has no color-mix(): plain colours instead. An earlier plain declaration would not do, as a value with var() is only rejected after it has already won. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .phone-dash .stick { background: rgba(245,246,248,.8); }
+}

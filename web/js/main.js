@@ -351,8 +351,13 @@ function addWash() {
 addWash();
 // Coins follow the cursor only if that was switched on (laptop).
 setTrail(readTrailPref(localStorage));
-// A window resized (or an iPad turned) across 700px redraws the page in the other layout.
-onLayoutChange(redraw);
+// A window resized (or an iPad turned) across 700px redraws the page in the other layout. An open
+// bottom sheet belongs to the layout being left, so it closes first (byRoute: nobody dismissed it).
+// Fees and Settings bring their own back from what they keep.
+onLayoutChange(() => {
+  closeSheet({ byRoute: true });
+  redraw();
+});
 
 window.addEventListener('hashchange', routeChanged);
 window.addEventListener('online', () => {

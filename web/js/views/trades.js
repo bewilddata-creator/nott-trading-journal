@@ -173,11 +173,39 @@ function buildPage() {
 // The window was resized across the two layouts mid-entry: the same form, arranged anew.
 function switchLayout() {
   const { touched, showAll } = v;
+  const typing = rememberTyping();
   v.phone = !v.phone;
   buildPage();
   Object.assign(v, { touched, showAll });
   v.renderErrors();
   watchCards(v.container, false);
+  restoreTyping(typing);
+}
+
+// What a rebuild would lose: the focused field, and text in an open "+ Add" box (not in v.form yet).
+const fieldKey = (node) => node.id || node.getAttribute('aria-label');
+
+function rememberTyping() {
+  const a = document.activeElement;
+  return {
+    focus: v.formHost.contains(a) && a.matches('input, textarea, select') ? fieldKey(a) : null,
+    adds: [...v.formHost.querySelectorAll('.add-box:not([hidden]) input')].map((i) => [fieldKey(i), i.value]),
+  };
+}
+
+function restoreTyping({ focus, adds }) {
+  const find = (key) => [...v.formHost.querySelectorAll('input, textarea, select')].find((n) => fieldKey(n) === key);
+  for (const [key, value] of adds) {
+    const input = find(key);
+    if (!input) continue;
+    input.value = value;
+    input.closest('.add-box').hidden = false;
+  }
+  const target = focus && find(focus);
+  if (!target) return;
+  target.focus();
+  // Caret at the end; date inputs and selects have none.
+  if (typeof target.selectionStart === 'number') target.setSelectionRange(target.value.length, target.value.length);
 }
 
 // The form again (blank after a save or Cancel, or on a new day). Its cards are already seen,

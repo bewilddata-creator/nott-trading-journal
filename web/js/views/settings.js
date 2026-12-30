@@ -391,7 +391,13 @@ function openEditor({ list, value }) {
   ui = buildEditor();
   render(); // marks the chip as open, and fills the editor
   if (editor.phone) {
-    openSheet(ui.box, { onClose: ({ byRoute }) => editorClosed(editor, { byRoute, refocus: !byRoute }) });
+    openSheet(ui.box, {
+      onClose: ({ byRoute }) => {
+        // Closed because the window crossed to the laptop layout: renderSettings moves the editor.
+        if (byRoute && editor.phone !== isPhone()) return;
+        editorClosed(editor, { byRoute, refocus: !byRoute });
+      },
+    });
     return;
   }
   const pop = el('div', { className: 'set-pop', role: 'dialog', tabIndex: -1 });
@@ -418,10 +424,8 @@ function openEditor({ list, value }) {
 function closeEditor(refocus = false) {
   const editor = st.editor;
   if (!editor) return;
-  if (editor.phone) {
-    closeSheet(); // runs editorClosed
-    return;
-  }
+  if (editor.phone) closeSheet(); // runs editorClosed; already closed after a layout switch
+  // No-op once editorClosed has run.
   editorClosed(editor, { refocus });
 }
 

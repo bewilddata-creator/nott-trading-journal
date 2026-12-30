@@ -396,3 +396,10 @@ button.dash-latest-row:hover { background: var(--soft); }
   .set-actions .btn { min-height: 48px; padding: 0 8px; }
   .settings-bar { bottom: calc(var(--tabbar-h) + 8px); }
 }
+
+/* iOS before 16.2 has no color-mix(): plain colours instead. An earlier plain declaration would not do, as a value with var() is only rejected after it has already won. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .cal button.cal-day:focus-visible { outline-color: rgba(94,159,230,.55); }
+  .savebar { background: rgba(255,255,255,.86); }
+  .sheet-stick { background: rgba(245,246,248,.8); }
+}
