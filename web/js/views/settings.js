@@ -3,7 +3,7 @@
 // them all, or Cancel drops them. Rebuilt from data.lists plus the pending items on every render. What the user is typing (an open rename, the Add
 // inputs) lives in `st`, not in the DOM, and focus and caret are put back after a rebuild,
 // so a background refresh never loses half-typed text.
-import { listGroups, moveTarget, validateRename, changedKeys, pendingLabel } from '../settings/model.js';
+import { listGroups, moveTarget, validateRename, changedKeys, changedKey, pendingLabel } from '../settings/model.js';
 import { applyItems } from '../store.js';
 import { isActiveRow } from '../trades/model.js';
 import { showNotice } from '../ui/notice.js';
@@ -210,7 +210,7 @@ function rowItem(r) {
   }
   const name = el('span', { className: 'settings-value' }, r.value);
   if (!shown) name.append(el('span', { className: 'settings-flag' }, ' (hidden)'));
-  if (changed.has(id)) {
+  if (changed.has(changedKey(r.list, r.value))) {
     li.classList.add('is-changed');
     name.append(el('span', { className: 'settings-flag settings-unsaved' }, ' (unsaved)'));
   }

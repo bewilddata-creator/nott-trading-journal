@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listGroups, moveTarget, validateRename, changedKeys, pendingLabel } from '../../web/js/settings/model.js';
+import { listGroups, moveTarget, validateRename, changedKeys, changedKey, pendingLabel } from '../../web/js/settings/model.js';
 import { updateListValues, applyItems } from '../../web/js/store.js';
 
 const row = (list, value, sort, parent = '', active = true) => ({ list, value, parent, active, sort });
@@ -120,7 +120,8 @@ test('changedKeys marks added, hidden, moved and renamed rows under their latest
     { action: 'list.update', payload: { list: 'market', value: 'Crypto', new_value: 'Coins' } },
     { action: 'list.update', payload: { list: 'market', value: 'Forex', new_value: 'FX' } },
   ]);
-  assert.deepEqual([...keys].sort(), ['market:Coins', 'market:FX', 'strategy:Breakout']);
+  assert.deepEqual([...keys].sort(), ['market:coins', 'market:fx', 'strategy:breakout']);
+  assert.ok(changedKeys([{ action: 'list.add', payload: { list: 'instrument', value: 'BTC' } }]).has(changedKey('instrument', 'btc')));
   assert.equal(changedKeys([]).size, 0);
 });
 

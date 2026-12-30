@@ -85,16 +85,19 @@ export function changedKeys(items) {
   const keys = new Set();
   for (const { action, payload: p } of items || []) {
     if (!p) continue;
-    const old = `${p.list}:${str(p.value)}`;
+    const old = changedKey(p.list, p.value);
     if (action === 'list.add') keys.add(old);
     else if (action === 'list.update') {
       if (p.new_value !== undefined) {
         keys.delete(old);
-        keys.add(`${p.list}:${str(p.new_value)}`);
+        keys.add(changedKey(p.list, p.new_value));
       } else keys.add(old);
     }
   }
   return keys;
 }
+
+// Case-blind, like the lists: adding "BTC" shows a hidden "btc" again, and marks it.
+export const changedKey = (list, value) => `${list}:${norm(value)}`;
 
 export const pendingLabel = (n) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`;

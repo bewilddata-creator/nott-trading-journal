@@ -123,21 +123,25 @@ function routeChanged() {
   renderRoute();
 }
 
-// Leaving Settings with unsaved changes: put the address back and ask Save / Discard / Stay.
-// The answer then goes on to where the user was heading, or stays.
+// Leaving Settings with unsaved changes: Settings stays on screen (the address already shows
+// where the user was heading, by a tap or by Back) while Save / Discard / Stay is asked.
+// Save or Discard goes on there; Stay sets the address back to Settings, a new history entry,
+// so Back and Forward still work.
+let askingLeave = false;
 function leavingUnsavedSettings() {
+  if (askingLeave) return true;
   if (parseRoute(currentHash).page !== 'settings' || parseRoute(location.hash).page === 'settings') return false;
   if (!settingsPending()) return false;
-  const target = location.hash;
-  history.replaceState(null, '', `${location.pathname}${location.search}${currentHash}`);
+  askingLeave = true;
   askChoice('You have unsaved changes in Settings.', [
     { label: 'Save', value: 'save', className: 'primary' },
     { label: 'Discard', value: 'discard', className: 'danger' },
     { label: 'Stay', value: 'stay' },
   ], 'stay').then((choice) => {
-    if (choice === 'save' && !saveSettings()) return; // an error to fix stays on screen
+    askingLeave = false;
     if (choice === 'discard') discardSettings();
-    if (choice === 'save' || choice === 'discard') location.hash = target;
+    if (choice === 'discard' || (choice === 'save' && saveSettings())) routeChanged();
+    else location.hash = currentHash; // Stay, or a Save with an error to fix
   });
   return true;
 }
@@ -170,7 +174,8 @@ function loadLine() {
 function renderRoute() {
   if (!main) return;
   drawnDay = tradingDate();
-  const { page, id } = parseRoute(location.hash);
+  // While Save / Discard / Stay is asked, Settings stays on screen whatever the address says.
+  const { page, id } = parseRoute(askingLeave ? currentHash : location.hash);
   if (page !== renderedPage) clearPendingFocus();
   renderedPage = page;
   setActiveNav(page);
@@ -210,6 +215,7 @@ function renderRoute() {
 }
 
 function showLogin(message = null) {
+  discardSettings(); // signed out (or the session ended): unsaved Settings changes go
   closeDashExtras();
   clearPendingFocus();
   renderedPage = null;
@@ -290,6 +296,10 @@ window.addEventListener('focus', () => {
   checkForUpdate();
   if (tradingDate() !== drawnDay) renderRoute();
 });
+// And a window that stays in front past 07:00 moves to the new trading day within a minute.
+setInterval(() => {
+  if (document.visibilityState === 'visible' && tradingDate() !== drawnDay) renderRoute();
+}, 60 * 1000);
 setInterval(checkForUpdate, 5 * 60 * 1000);
 
 window.addEventListener('hashchange', routeChanged);
