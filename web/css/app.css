@@ -49,7 +49,8 @@ body {
 }
 .topbar.stuck { border-bottom-color: var(--outline); box-shadow: 0 6px 12px rgba(0, 0, 0, .3); }
 /* Keeps a focused or scrolled-to control out from under the header. */
-html { scroll-padding-top: 112px; } /* two header rows on narrower laptops */
+html { scroll-padding-top: 72px; } /* the sticky header (one row on laptops) */
+@media (max-width: 900px) { html { scroll-padding-top: 112px; } } /* two header rows */
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
 h1 { font: 600 15px/22px "Space Grotesk", sans-serif; text-transform: uppercase; margin: 0; }
 .dev-badge {

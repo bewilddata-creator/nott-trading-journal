@@ -226,18 +226,31 @@ function inspect(box, svg, xy, points) {
   };
   box.tabIndex = 0;
   let pressed = false;
-  // A tap on the point already shown closes it; a drag moves along the line.
+  // Mouse: shows on press. Touch: shows when the finger lifts (a page scroll that starts on the
+  // chart cancels the pointer, so it never flashes); a tap on the point already shown closes it;
+  // a sideways drag moves along the line.
+  let dragged = false;
   box.addEventListener('pointerdown', (e) => {
     pressed = true;
-    const i = under(e);
-    if (!hoverCapable() && tipOwner() === box && i === at) hideTip();
-    else show(i);
+    dragged = false;
+    if (hoverCapable()) show(under(e));
   });
   box.addEventListener('pointermove', (e) => {
     if (hoverCapable()) show(under(e));
-    else if (pressed && under(e) !== at) show(under(e));
+    else if (pressed && under(e) !== at) {
+      dragged = true;
+      show(under(e));
+    }
   });
-  for (const type of ['pointerup', 'pointercancel']) box.addEventListener(type, () => { pressed = false; });
+  box.addEventListener('pointerup', (e) => {
+    if (pressed && !hoverCapable() && !dragged) {
+      const i = under(e);
+      if (tipOwner() === box && i === at) hideTip();
+      else show(i);
+    }
+    pressed = false;
+  });
+  box.addEventListener('pointercancel', () => { pressed = false; });
   box.addEventListener('pointerleave', () => {
     if (hoverCapable()) close();
   });
