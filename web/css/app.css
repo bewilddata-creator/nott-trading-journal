@@ -533,3 +533,26 @@ circle.donut-neg { stroke: var(--pnl-negative); }
   .nav a, .settings-link { display: inline-flex; align-items: center; min-height: 36px; }
   .sheet-table .fold { min-width: 36px; min-height: 36px; margin: 0 0 0 -8px; }
 }
+
+/* Settings: unsaved changes and the Save / Cancel bar (sticks to the bottom while scrolling). */
+.settings-row.is-changed .settings-value { color: var(--text); }
+.settings-unsaved { color: var(--primary); }
+.settings-bar {
+  position: sticky; bottom: 0; z-index: 1;
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between;
+  margin: 4px -16px -16px; padding: 12px 16px;
+  border-top: 1px solid var(--outline); background: var(--surface-subtle);
+  box-shadow: 0 -8px 16px rgba(0, 0, 0, .35);
+  border-radius: 0 0 6px 6px;
+}
+.settings-bar-status { color: var(--muted); }
+.settings-bar.has-changes .settings-bar-status { color: var(--text); font-weight: 500; }
+
+/* Save / Discard / Stay pop-up. */
+dialog.choice {
+  max-width: min(360px, calc(100vw - 32px)); padding: 20px;
+  color: var(--text); background: var(--surface); border: 1px solid var(--outline); border-radius: 8px;
+}
+dialog.choice::backdrop { background: rgb(0 0 0 / .55); }
+dialog.choice p { margin: 0 0 16px; }
+.choice-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

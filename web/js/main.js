@@ -9,7 +9,8 @@ import { renderLogin } from './views/login.js';
 import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
 import { renderFees, leaveFees, feesRejected } from './views/fees.js';
 import { renderSheet } from './views/sheet.js';
-import { renderSettings } from './views/settings.js';
+import { renderSettings, settingsPending, saveSettings, discardSettings } from './views/settings.js';
+import { askChoice } from './ui/choice.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderCalendar } from './views/calendar.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
@@ -114,11 +115,31 @@ let currentHash = location.hash;
 let previousHash = '';
 function routeChanged() {
   normalizeLocation();
+  if (location.hash !== currentHash && leavingUnsavedSettings()) return;
   if (location.hash !== currentHash) {
     previousHash = currentHash;
     currentHash = location.hash;
   }
   renderRoute();
+}
+
+// Leaving Settings with unsaved changes: put the address back and ask Save / Discard / Stay.
+// The answer then goes on to where the user was heading, or stays.
+function leavingUnsavedSettings() {
+  if (parseRoute(currentHash).page !== 'settings' || parseRoute(location.hash).page === 'settings') return false;
+  if (!settingsPending()) return false;
+  const target = location.hash;
+  history.replaceState(null, '', `${location.pathname}${location.search}${currentHash}`);
+  askChoice('You have unsaved changes in Settings.', [
+    { label: 'Save', value: 'save', className: 'primary' },
+    { label: 'Discard', value: 'discard', className: 'danger' },
+    { label: 'Stay', value: 'stay' },
+  ], 'stay').then((choice) => {
+    if (choice === 'save' && !saveSettings()) return; // an error to fix stays on screen
+    if (choice === 'discard') discardSettings();
+    if (choice === 'save' || choice === 'discard') location.hash = target;
+  });
+  return true;
 }
 
 const navigate = (hash) => {
@@ -213,6 +234,8 @@ function showLogin(message = null) {
 function signOut() {
   const n = store.queue().length;
   if (n > 0 && !confirm(`${n} change(s) not sent yet. Sign out anyway?`)) return;
+  if (settingsPending() && !confirm('You have unsaved changes in Settings. Sign out and lose them?')) return;
+  discardSettings();
   session.clear();
   store.clearCache();
   data = null;

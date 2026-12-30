@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listGroups, moveTarget, validateRename } from '../../web/js/settings/model.js';
-import { updateListValues } from '../../web/js/store.js';
+import { listGroups, moveTarget, validateRename, changedKeys, pendingLabel } from '../../web/js/settings/model.js';
+import { updateListValues, applyItems } from '../../web/js/store.js';
 
 const row = (list, value, sort, parent = '', active = true) => ({ list, value, parent, active, sort });
 
@@ -110,4 +110,31 @@ test('validateRename', () => {
   assert.equal(validateRename(LISTS, 'instrument', 'XAU', 'xau'), '');
   assert.equal(validateRename(LISTS, 'strategy', 'Pullback', 'XAU'), '');
   assert.equal(validateRename(LISTS, 'instrument', 'XAU', 'Gold'), '');
+});
+
+test('changedKeys marks added, hidden, moved and renamed rows under their latest name', () => {
+  const keys = changedKeys([
+    { action: 'list.add', payload: { list: 'market', value: 'Forex' } },
+    { action: 'list.update', payload: { list: 'strategy', value: 'Breakout', active: false } },
+    { action: 'list.update', payload: { list: 'market', value: 'Crypto', sort: 2 } },
+    { action: 'list.update', payload: { list: 'market', value: 'Crypto', new_value: 'Coins' } },
+    { action: 'list.update', payload: { list: 'market', value: 'Forex', new_value: 'FX' } },
+  ]);
+  assert.deepEqual([...keys].sort(), ['market:Coins', 'market:FX', 'strategy:Breakout']);
+  assert.equal(changedKeys([]).size, 0);
+});
+
+test('pendingLabel counts unsaved changes', () => {
+  assert.equal(pendingLabel(1), '1 unsaved change');
+  assert.equal(pendingLabel(3), '3 unsaved changes');
+});
+
+test('applyItems previews list changes in order without a queue', () => {
+  const data = { lists: [{ list: 'market', value: 'Crypto', parent: '', active: true, sort: 1 }] };
+  const out = applyItems(data, [
+    { action: 'list.add', payload: { list: 'market', value: 'Forex' } },
+    { action: 'list.update', payload: { list: 'market', value: 'Crypto', new_value: 'Coins' } },
+  ]);
+  assert.deepEqual(out.lists.map((r) => r.value), ['Coins', 'Forex']);
+  assert.deepEqual(data.lists.map((r) => r.value), ['Crypto']);
 });

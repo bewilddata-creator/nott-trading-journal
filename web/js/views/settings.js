@@ -1,8 +1,10 @@
 // Settings page: the Lists section (markets, names, strategies).
-// Rebuilt from data.lists on every render. What the user is typing (an open rename, the Add
+// Changes wait in `st.pending` (queue items, in order) and show as a preview until Save sends
+// them all, or Cancel drops them. Rebuilt from data.lists plus the pending items on every render. What the user is typing (an open rename, the Add
 // inputs) lives in `st`, not in the DOM, and focus and caret are put back after a rebuild,
 // so a background refresh never loses half-typed text.
-import { listGroups, moveTarget, validateRename } from '../settings/model.js';
+import { listGroups, moveTarget, validateRename, changedKeys, pendingLabel } from '../settings/model.js';
+import { applyItems } from '../store.js';
 import { isActiveRow } from '../trades/model.js';
 import { showNotice } from '../ui/notice.js';
 import { el, button } from '../ui/dom.js';
@@ -11,27 +13,86 @@ const STORE_FAILED = 'This change could not be stored on this device. Try again.
 const HINT = 'Hidden values leave the dropdowns. Trades that already use them keep them. '
   + 'Renaming changes the dropdowns only; trades already logged keep the old name.';
 const TEXT_MAX = 60;
+const SAVED_MS = 2500;
 
 let ctx = null;
 let host = null;
 // rename: { list, value, text, error } | null. adds: { [groupKey]: { text, error } }.
-const st = { rename: null, adds: {} };
+// pending: unsaved queue items. saved: show "Saved" in the bar for a moment.
+const st = { rename: null, adds: {}, pending: [], saved: false };
+let savedTimer = null;
+let listening = false;
 
 export function renderSettings(root, opts) {
   ctx = opts;
   host = root;
+  if (!listening) {
+    listening = true;
+    // Closing or reloading the page with unsaved changes: the browser asks first.
+    window.addEventListener('beforeunload', (e) => {
+      if (!settingsPending()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+  }
   render();
+}
+
+// Lists as they will be once the pending changes are saved.
+const lists = () => applyItems({ lists: ctx.data.lists || [] }, st.pending).lists || [];
+
+// An open rename with new text counts as a change too.
+const renameTyped = () => !!st.rename && st.rename.text.trim() !== st.rename.value;
+const pendingCount = () => st.pending.length + (renameTyped() ? 1 : 0);
+
+// True while there are changes Save has not sent.
+export function settingsPending() {
+  return !!ctx && pendingCount() > 0;
+}
+
+// Send every pending change, in order. False (nothing lost) if a rename is invalid or the
+// device could not store a change.
+export function saveSettings() {
+  if (!ctx) return true;
+  if (st.rename && !commitRename()) return false;
+  const items = st.pending;
+  // Cleared first: each save re-renders at once from data that already includes it.
+  st.pending = [];
+  for (let i = 0; i < items.length; i++) {
+    if (!enqueue(items[i].action, items[i].payload)) {
+      st.pending = items.slice(i);
+      render();
+      return false;
+    }
+  }
+  if (items.length) {
+    st.saved = true;
+    clearTimeout(savedTimer);
+    savedTimer = setTimeout(() => { st.saved = false; render(); }, SAVED_MS);
+  }
+  render();
+  return true;
+}
+
+// Drop every pending change and any open rename or half-typed Add.
+export function discardSettings() {
+  st.pending = [];
+  st.rename = null;
+  st.adds = {};
+  st.saved = false;
+  if (host && host.isConnected) render();
 }
 
 function render() {
   if (!host) return;
   const focus = captureFocus();
-  const lists = ctx.data.lists || [];
-  const g = listGroups(lists);
+  const rows = lists();
+  const g = listGroups(rows);
   // A rename whose row is gone (renamed or removed elsewhere) closes.
-  if (st.rename && !lists.some((r) => r && r.list === st.rename.list && String(r.value ?? '').trim() === st.rename.value)) {
+  if (st.rename && !rows.some((r) => r && r.list === st.rename.list && String(r.value ?? '').trim() === st.rename.value)) {
     st.rename = null;
   }
+  changed = changedKeys(st.pending);
 
   const tile = el('section', { className: 'tile settings' });
   tile.append(
@@ -41,9 +102,28 @@ function render() {
     group('Markets', g.markets, { key: 'market', list: 'market' }),
     namesGroup(g.namesByMarket, g.markets),
     group('Strategies', g.strategies, { key: 'strategy', list: 'strategy' }),
+    saveBar(),
   );
   host.replaceChildren(tile);
   restoreFocus(focus);
+}
+
+let changed = new Set();
+
+// ---- save bar ----
+
+function saveBar() {
+  const n = pendingCount();
+  const bar = el('div', { className: 'settings-bar' + (n ? ' has-changes' : '') });
+  const status = el('span', { className: 'settings-bar-status', role: 'status' },
+    n ? pendingLabel(n) : st.saved ? 'Saved' : 'No unsaved changes');
+  const save = focusKey(button('Save', 'primary', () => saveSettings()), 'bar-save');
+  const cancel = focusKey(button('Cancel', '', () => discardSettings()), 'bar-cancel');
+  save.disabled = cancel.disabled = n === 0;
+  const actions = el('div', { className: 'settings-actions' });
+  actions.append(save, cancel);
+  bar.append(status, actions);
+  return bar;
 }
 
 // ---- focus across rebuilds ----
@@ -71,6 +151,13 @@ function focusKey(node, key) {
 }
 
 // ---- queue ----
+
+// Hold a change until Save.
+function stage(action, payload) {
+  st.pending.push({ action, payload });
+  st.saved = false;
+  render();
+}
 
 // Queue a write; false (with a notice) if the device could not store it.
 function enqueue(action, payload) {
@@ -123,9 +210,13 @@ function rowItem(r) {
   }
   const name = el('span', { className: 'settings-value' }, r.value);
   if (!shown) name.append(el('span', { className: 'settings-flag' }, ' (hidden)'));
+  if (changed.has(id)) {
+    li.classList.add('is-changed');
+    name.append(el('span', { className: 'settings-flag settings-unsaved' }, ' (unsaved)'));
+  }
   const actions = el('div', { className: 'settings-actions' });
-  const up = moveTarget(ctx.data.lists, r.list, r.value, -1);
-  const down = moveTarget(ctx.data.lists, r.list, r.value, 1);
+  const up = moveTarget(lists(), r.list, r.value, -1);
+  const down = moveTarget(lists(), r.list, r.value, 1);
   actions.append(
     focusKey(button('Rename', 'small', () => openRename(r)), `rename:${id}`),
     focusKey(button(shown ? 'Hide' : 'Show', 'small', () => setActive(r, !shown)), `active:${id}`),
@@ -138,7 +229,7 @@ function rowItem(r) {
 
 function moveButton(label, aria, target, r, key) {
   const b = focusKey(button(label, 'small', () => {
-    if (target !== null) enqueue('list.update', { list: r.list, value: r.value, sort: target });
+    if (target !== null) stage('list.update', { list: r.list, value: r.value, sort: target });
   }), key);
   b.setAttribute('aria-label', aria);
   b.disabled = target === null;
@@ -146,12 +237,15 @@ function moveButton(label, aria, target, r, key) {
 }
 
 function setActive(r, active) {
-  enqueue('list.update', { list: r.list, value: r.value, active });
+  stage('list.update', { list: r.list, value: r.value, active });
 }
 
 // ---- rename ----
+// The box has no Save of its own: Done (or Enter) holds the new name with the other changes,
+// Escape closes it. Opening another rename, or the page Save, does Done first.
 
 function openRename(r) {
+  if (st.rename && !commitRename()) return; // the open one has an error to fix first
   st.rename = { list: r.list, value: r.value, text: r.value, error: '' };
   render();
   const input = host.querySelector('.settings-rename input');
@@ -179,47 +273,55 @@ function renameBox(r, id) {
   input.setAttribute('aria-describedby', err.id);
   input.setAttribute('aria-invalid', String(!!st.rename.error));
   input.addEventListener('input', () => {
+    const wasTyped = renameTyped();
     st.rename.text = input.value;
     if (st.rename.error) {
-      st.rename.error = validateRename(ctx.data.lists, r.list, r.value, input.value);
+      st.rename.error = validateRename(lists(), r.list, r.value, input.value);
       err.textContent = st.rename.error;
       input.setAttribute('aria-invalid', String(!!st.rename.error));
     }
+    // The bar's count includes typed rename text.
+    if (wasTyped !== renameTyped()) refreshBar();
   });
   input.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
-    if (e.key === 'Enter') { e.preventDefault(); saveRename(); }
+    if (e.key === 'Enter') { e.preventDefault(); doneRename(); }
     else if (e.key === 'Escape') { e.preventDefault(); closeRename(); }
   });
   const actions = el('div', { className: 'settings-actions' });
-  actions.append(
-    focusKey(button('Save', 'small primary', saveRename), `rename-save:${id}`),
-    focusKey(button('Cancel', 'small', () => closeRename()), `rename-cancel:${id}`),
-  );
+  actions.append(focusKey(button('Done', 'small', doneRename), `rename-done:${id}`));
   box.append(input, actions, err);
   return box;
 }
 
-function saveRename() {
+function refreshBar() {
+  host.querySelector('.settings-bar')?.replaceWith(saveBar());
+}
+
+function doneRename() {
   const r = st.rename;
-  if (!r) return;
-  const error = validateRename(ctx.data.lists, r.list, r.value, r.text);
+  if (!r || !commitRename()) return;
+  st.rename = r;
+  closeRename(r.text.trim() || r.value);
+}
+
+// Hold the open rename as a change and close it (no render). False, with the error shown,
+// when the new name is not allowed.
+function commitRename() {
+  const r = st.rename;
+  if (!r) return true;
+  const error = validateRename(lists(), r.list, r.value, r.text);
   if (error) {
     r.error = error;
     render();
-    return;
+    host.querySelector('.settings-rename input')?.focus();
+    return false;
   }
   const next = r.text.trim();
-  if (next === r.value) return closeRename(); // unchanged: nothing to send
-  // Close first: the save re-renders at once with the new name.
   st.rename = null;
-  if (!enqueue('list.update', { list: r.list, value: r.value, new_value: next })) {
-    st.rename = r;
-    render();
-    return;
-  }
-  st.rename = r;
-  closeRename(next);
+  if (next !== r.value) st.pending.push({ action: 'list.update', payload: { list: r.list, value: r.value, new_value: next } });
+  st.saved = false;
+  return true;
 }
 
 // ---- add ----
@@ -248,10 +350,8 @@ function addBox({ key, list, parent = '', label }) {
     const value = state.text.trim();
     state.error = addError(list, value);
     if (state.error) return render();
-    const before = state.text;
     state.text = '';
-    if (!enqueue('list.add', list === 'instrument' ? { list, value, parent } : { list, value })) state.text = before;
-    render();
+    stage('list.add', list === 'instrument' ? { list, value, parent } : { list, value });
   };
   const row = el('div', { className: 'settings-add-row' });
   row.append(input, focusKey(button('Add', 'small', add), `add:${key}`));
@@ -264,7 +364,7 @@ function addError(list, value) {
   if (value === '') return 'Required';
   if (value.length > TEXT_MAX) return `Max ${TEXT_MAX} characters`;
   const key = value.toLowerCase();
-  const shownDup = (ctx.data.lists || []).some(
+  const shownDup = lists().some(
     (r) => r && r.list === list && String(r.value ?? '').trim().toLowerCase() === key && isActiveRow(r));
   return shownDup ? 'That name is already in the list' : '';
 }

@@ -78,3 +78,23 @@ export function validateRename(lists, list, value, newValue) {
     (r) => inList(r, list) && shown(r) && norm(r.value) !== norm(value) && norm(r.value) === next.toLowerCase());
   return clash ? 'That name is already in the list' : '';
 }
+
+// Unsaved Settings changes, as queue items in order: the `list:value` keys of the rows they
+// touch, under each row's latest name (a later rename carries the mark to the new name).
+export function changedKeys(items) {
+  const keys = new Set();
+  for (const { action, payload: p } of items || []) {
+    if (!p) continue;
+    const old = `${p.list}:${str(p.value)}`;
+    if (action === 'list.add') keys.add(old);
+    else if (action === 'list.update') {
+      if (p.new_value !== undefined) {
+        keys.delete(old);
+        keys.add(`${p.list}:${str(p.new_value)}`);
+      } else keys.add(old);
+    }
+  }
+  return keys;
+}
+
+export const pendingLabel = (n) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`;

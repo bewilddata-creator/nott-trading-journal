@@ -120,6 +120,14 @@ function configValue(key, raw) {
   return parts.join(',');
 }
 
+// Queue items applied to data in order, as applyQueue does, without touching the queue
+// (Settings previews its unsaved changes with this).
+export function applyItems(data, items) {
+  let out = data;
+  for (const item of items) out = applyItem(out, item);
+  return out;
+}
+
 function applyItem(data, { action, payload }) {
   switch (action) {
     case 'trade.save': {
