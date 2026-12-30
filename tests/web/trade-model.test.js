@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn,
-  sizeLabel, sizeSummary, listOptions, linkedFeeCount, findListValue, instrumentBelongs, openLabel, positionName, isActiveRow, editSyncAction, followOpenDate
+  sizeLabel, sizeSummary, listOptions, linkedFeeCount, findListValue, instrumentBelongs, openLabel, positionName, isActiveRow, editSyncAction, followOpenDate, rollToToday
 } from '../../web/js/trades/model.js';
 import { NOTICE_COPY } from '../../web/js/ui/notice.js';
 
@@ -349,4 +349,43 @@ test('pnlInputSign colours the Profit/loss box by the sign of what is typed', as
   assert.equal(pnlInputSign('1,234.50'), 'pos');
   assert.equal(pnlInputSign('-19.90'), 'neg');
   for (const t of ['', '0', '0.00', '-', 'abc', null, undefined]) assert.equal(pnlInputSign(t), '', String(t));
+});
+
+test('rollToToday moves a new form\'s default dates to the new trading day', () => {
+  const f = emptyForm('2026-12-29');
+  f.instrument = 'BTC';
+  f.sizes.push({ date: '2026-12-29', size: '5' });
+  assert.equal(rollToToday(f, '2026-12-30'), true);
+  assert.equal(f.date_opened, '2026-12-30');
+  assert.equal(f.date_sold, '2026-12-30');
+  assert.deepEqual(f.sizes.map((s) => s.date), ['2026-12-30', '2026-12-30']);
+  assert.equal(f.instrument, 'BTC');
+});
+
+test('rollToToday leaves dates the user picked, edits and same-day forms alone', () => {
+  const picked = { ...emptyForm('2026-12-29'), datesPicked: true };
+  assert.equal(rollToToday(picked, '2026-12-30'), false);
+  assert.equal(picked.date_opened, '2026-12-29');
+  const edit = { ...emptyForm('2026-12-29'), isNew: false };
+  assert.equal(rollToToday(edit, '2026-12-30'), false);
+  assert.equal(edit.date_opened, '2026-12-29');
+  const same = emptyForm('2026-12-30');
+  assert.equal(rollToToday(same, '2026-12-30'), false);
+});
+
+test('rollToToday keeps a date sold or size date that differs from the open date', () => {
+  const f = emptyForm('2026-12-29');
+  f.sizes.push({ date: '2026-12-28', size: '' });
+  f.date_sold = '2026-12-28';
+  rollToToday(f, '2026-12-30');
+  assert.equal(f.date_opened, '2026-12-30');
+  assert.equal(f.date_sold, '2026-12-28');
+  assert.deepEqual(f.sizes.map((s) => s.date), ['2026-12-30', '2026-12-28']);
+});
+
+test('emptyForm carries datesPicked from the kept form, and toPayload never sends it', () => {
+  assert.equal(emptyForm('2026-12-30').datesPicked, false);
+  const kept = emptyForm('2026-12-30', { date_opened: '2026-12-01', datesPicked: true });
+  assert.equal(kept.datesPicked, true);
+  assert.equal('datesPicked' in toPayload(kept), false);
 });

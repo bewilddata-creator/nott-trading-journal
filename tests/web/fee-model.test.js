@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FEE_TYPES, SHARED, emptyFee, fromFee, positionOptions, validateFee, feeWarning,
-  amountEcho, toFeePayload, feeRows, monthTotal
+  amountEcho, toFeePayload, feeRows, monthTotal, rollFeeToToday
 } from '../../web/js/fees/model.js';
 
 const TODAY = '2026-12-10';
@@ -146,4 +146,22 @@ test('validateFee: position must be shared or an existing trade when data is giv
   assert.equal(validateFee({ ...base, position: 'o2' }, DATA).position, undefined);
   assert.equal(validateFee({ ...base, position: SHARED }, DATA).position, undefined);
   assert.equal(validateFee({ ...base, position: 'gone' }).position, undefined);
+});
+
+test('rollFeeToToday moves a new fee\'s default date to the new trading day', () => {
+  const f = emptyFee('2026-12-29');
+  assert.equal(rollFeeToToday(f, '2026-12-30'), true);
+  assert.equal(f.date, '2026-12-30');
+  const picked = { ...emptyFee('2026-12-29'), datePicked: true };
+  assert.equal(rollFeeToToday(picked, '2026-12-30'), false);
+  assert.equal(picked.date, '2026-12-29');
+  const edit = { ...emptyFee('2026-12-29'), isNew: false };
+  assert.equal(rollFeeToToday(edit, '2026-12-30'), false);
+});
+
+test('emptyFee carries datePicked from the kept form, and toFeePayload never sends it', () => {
+  assert.equal(emptyFee(TODAY).datePicked, false);
+  const kept = emptyFee(TODAY, { date: '2026-12-01', datePicked: true });
+  assert.equal(kept.datePicked, true);
+  assert.equal('datePicked' in toFeePayload(kept), false);
 });

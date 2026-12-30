@@ -32,7 +32,7 @@ export function isDateString(s) {
 export function emptyForm(today, keep = {}) {
   const day = keep.date_opened || today;
   return {
-    id: crypto.randomUUID(), isNew: true, base_updated_at: '',
+    id: crypto.randomUUID(), isNew: true, base_updated_at: '', datesPicked: !!keep.datesPicked,
     market: keep.market || 'Crypto', instrument: keep.instrument || '',
     date_opened: day, type: 'LONG', status: 'closed',
     sizes: [{ date: day, size: '' }],
@@ -264,6 +264,17 @@ export function followOpenDate(form, prevOpen) {
     out.date_sold = true;
   }
   return out;
+}
+
+// A new trade whose dates were defaulted on an earlier trading day (the app was left open,
+// or a draft came back) moves to today. Dates the user picked, and edits, stay. True if moved.
+export function rollToToday(form, today) {
+  if (!form.isNew || form.datesPicked || form.date_opened === today) return false;
+  const prev = form.date_opened;
+  form.date_opened = today;
+  for (const s of form.sizes || []) if (s && s.date === prev) s.date = today;
+  if (form.date_sold === prev) form.date_sold = today;
+  return true;
 }
 
 export function editSyncAction({ queued, exists, stored, base, dirty, awaitingOwn, rejectedConflict }) {

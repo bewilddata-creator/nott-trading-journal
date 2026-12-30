@@ -15,8 +15,15 @@ export function emptyFee(today, keep = {}) {
   return {
     id: crypto.randomUUID(), isNew: true,
     position: keep.position || '', date: keep.date || today, fee_type: keep.fee_type || '',
-    amount: '', note: '', base_updated_at: ''
+    amount: '', note: '', base_updated_at: '', datePicked: !!keep.datePicked
   };
+}
+
+// A new fee whose date was defaulted on an earlier trading day moves to today. True if moved.
+export function rollFeeToToday(form, today) {
+  if (!form.isNew || form.datePicked || form.date === today) return false;
+  form.date = today;
+  return true;
 }
 
 export function fromFee(fee) {

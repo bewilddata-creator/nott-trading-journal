@@ -284,7 +284,7 @@ export function renderSizes(view = v) {
   const rows = v.form.sizes.map((s, i) => {
     const row = el('div', { className: 'size-row' });
     const date = el('input', { type: 'date', value: s.date ?? '', 'aria-label': `${sizeLabel(i)} date` });
-    date.addEventListener('input', () => { s.date = date.value; v.changed('sizes'); });
+    date.addEventListener('input', () => { s.date = date.value; v.form.datesPicked = true; v.changed('sizes'); });
     date.addEventListener('blur', () => v.touch('sizes'));
     const size = numberInput(null, SIZE_NUM, () => s.size, (x) => { s.size = x; }, `sizes.${i}`);
     size.setAttribute('aria-label', `${sizeLabel(i)} size`);

@@ -2,7 +2,7 @@
 // The form is built once per route visit; later data only refreshes the panel and the
 // list-backed selects, so nothing the user is typing is ever rebuilt underneath them.
 import {
-  emptyForm, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction, followOpenDate as followDates, linkedFeeCount,
+  emptyForm, rollToToday, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction, followOpenDate as followDates, linkedFeeCount,
 } from '../trades/model.js';
 import { showNotice, clearNotice, NOTICE_COPY } from '../ui/notice.js';
 import { el } from '../ui/dom.js';
@@ -91,7 +91,9 @@ function initialForm({ data, id, today, store }, trade) {
     return { form: base, restored: false };
   }
   if (usableDraft(draft) && !(data.trades || []).some((t) => t.id === draft.id)) {
-    return { form: { ...emptyForm(today), ...draft, isNew: true }, restored: true };
+    const form = { ...emptyForm(today), ...draft, isNew: true };
+    rollToToday(form, today); // a draft from an earlier day: its default dates become today
+    return { form, restored: true };
   }
   if (draft) store.clearDraft(key);
   return { form: emptyForm(today), restored: false };
@@ -186,6 +188,11 @@ function update(ctx) {
       v.noticeToken = showNotice(NOTICE_COPY.conflict, { actionLabel: 'Reload', onAction: reloadFromStored });
     }
   }
+  // Back on a new trade after the trading day changed: default dates move to today.
+  if (!id && rollToToday(v.form, ctx.today)) {
+    mountForm(v);
+    if (v.dirty) scheduleDraft();
+  }
   refreshSelects(v);
   renderPanel();
 }
@@ -210,6 +217,7 @@ function enqueue(action, payload) {
 
 function changed(key) {
   v.dirty = true;
+  if (key === 'date_opened' || key === 'date_sold') v.form.datesPicked = true;
   scheduleDraft();
   if (key === 'date_opened') followOpenDate();
   if (String(key).startsWith('sizes')) v.sizeSummary.textContent = sizeSummary(v.form.sizes);
@@ -268,7 +276,7 @@ function onSave() {
   if (!enqueue('trade.save', toPayload(f))) return;
   dropDraft();
   if (f.isNew) {
-    v.form = emptyForm(v.ctx.today, { market: f.market, instrument: f.instrument, date_opened: f.date_opened });
+    v.form = emptyForm(v.ctx.today, { market: f.market, instrument: f.instrument, date_opened: f.date_opened, datesPicked: f.datesPicked });
     v.dirty = false;
     mountForm(v);
     renderPanel();

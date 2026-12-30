@@ -2,7 +2,7 @@
 // Same lifecycle as Trade logging (views/trades.js): the form is built once per route
 // visit; later data only refreshes the position options, the hints and the list.
 import {
-  FEE_TYPES, SHARED, emptyFee, fromFee, positionOptions, validateFee, feeWarning, amountEcho, COUNTED_TWICE,
+  FEE_TYPES, SHARED, emptyFee, rollFeeToToday, fromFee, positionOptions, validateFee, feeWarning, amountEcho, COUNTED_TWICE,
   toFeePayload, feeRows, monthTotal,
 } from '../fees/model.js';
 import { editSyncAction } from '../trades/model.js';
@@ -92,7 +92,9 @@ function initialForm({ data, id, today, store }, fee) {
     return { form: base, restored: false };
   }
   if (usableDraft(draft) && !(data.fees || []).some((f) => f.id === draft.id)) {
-    return { form: { ...emptyFee(today), ...draft, isNew: true }, restored: true };
+    const form = { ...emptyFee(today), ...draft, isNew: true };
+    rollFeeToToday(form, today); // a draft from an earlier day: its default date becomes today
+    return { form, restored: true };
   }
   if (draft) store.clearDraft(key);
   return { form: emptyFee(today), restored: false };
@@ -185,6 +187,11 @@ function update(ctx) {
       v.noticeToken = showNotice(NOTICE_COPY.conflict, { actionLabel: 'Reload', onAction: reloadFromStored });
     }
   }
+  // Back on a new fee after the trading day changed: a default date moves to today.
+  if (!id && rollFeeToToday(v.form, ctx.today)) {
+    mountForm();
+    if (v.dirty) scheduleDraft();
+  }
   refreshPositions();
   renderHints();
   renderList();
@@ -260,7 +267,11 @@ function field(label, control, key, hintEl) {
 }
 
 function listen(control, key) {
-  control.addEventListener('input', () => { v.form[key] = control.value; changed(); });
+  control.addEventListener('input', () => {
+    v.form[key] = control.value;
+    if (key === 'date') v.form.datePicked = true;
+    changed();
+  });
   control.addEventListener('blur', () => touch(key));
 }
 
@@ -381,7 +392,7 @@ function onSave() {
   if (!enqueue('fee.save', toFeePayload(f))) return;
   dropDraft();
   if (f.isNew) {
-    v.form = emptyFee(v.ctx.today, { position: f.position, date: f.date, fee_type: f.fee_type });
+    v.form = emptyFee(v.ctx.today, { position: f.position, date: f.date, fee_type: f.fee_type, datePicked: f.datePicked });
     v.dirty = false;
     mountForm();
     renderList();

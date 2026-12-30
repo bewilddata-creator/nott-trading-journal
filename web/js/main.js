@@ -148,6 +148,7 @@ function loadLine() {
 
 function renderRoute() {
   if (!main) return;
+  drawnDay = tradingDate();
   const { page, id } = parseRoute(location.hash);
   if (page !== renderedPage) clearPendingFocus();
   renderedPage = page;
@@ -259,8 +260,13 @@ document.addEventListener('visibilitychange', () => {
   checkForUpdate();
   renderRoute();
 });
-// A tab that never goes hidden (its own window, a second screen) still hears about new versions.
-window.addEventListener('focus', checkForUpdate);
+// A tab that never goes hidden (its own window, a second screen) still hears about new versions,
+// and re-renders when the trading day has changed since it last drew (new-entry dates follow).
+let drawnDay = tradingDate();
+window.addEventListener('focus', () => {
+  checkForUpdate();
+  if (tradingDate() !== drawnDay) renderRoute();
+});
 setInterval(checkForUpdate, 5 * 60 * 1000);
 
 window.addEventListener('hashchange', routeChanged);
