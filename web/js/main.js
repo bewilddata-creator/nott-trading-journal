@@ -19,6 +19,7 @@ import { hideTip } from './ui/tip.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
 import { onLayoutChange } from './ui/layout.js';
+import { visitKey, shouldAnimate } from './ui/motion.js';
 
 const root = document.getElementById('app');
 const session = createSession();
@@ -44,11 +45,12 @@ let loadFailed = false;
 const sheetState = { period: 'year', from: '', to: '', year: Number(tradingDate().slice(0, 4)), search: '', market: '', instrument: '', grade: '', type: '', month: '' };
 function setSheetState(patch) {
   Object.assign(sheetState, patch);
-  renderRoute();
+  redraw();
 }
 // Dashboard period (and its custom dates), Review and Edit groups state. Review closes on reload and when leaving.
 const dashState = { period: 'today', custom: null, customOpen: false, reviewOpen: false, reviewAsk: false, editingGroups: false, groupDraft: null, groupError: '' };
 function setDashState(patch) {
+  settle(); // only what the patch changes may animate
   Object.assign(dashState, patch);
   renderRoute();
 }
@@ -76,7 +78,7 @@ const sync = createSync({
   onData: (d) => {
     data = d;
     loadFailed = false;
-    renderRoute();
+    redraw();
   },
   onStatus: setStatus,
   onRejected: (item, code, field) => {
@@ -100,7 +102,7 @@ const sync = createSync({
   onRefreshError: () => {
     if (data != null || loadFailed) return;
     loadFailed = true;
-    renderRoute();
+    redraw();
   },
 });
 
@@ -152,6 +154,20 @@ const navigate = (hash) => {
   location.hash = hash;
 };
 
+// The visit last drawn (page, id, Dashboard period): its motion plays once, when it is opened.
+let lastVisit = null;
+// While Save / Discard / Stay is asked, Settings stays on screen whatever the address says.
+const shownHash = () => (askingLeave ? currentHash : location.hash);
+// What is on screen counts as seen (dates typed into Custom change it without a render here),
+// so a redraw that nobody asked for never animates.
+function settle() {
+  if (lastVisit !== null) lastVisit = visitKey(shownHash(), dashState);
+}
+function redraw() {
+  settle();
+  renderRoute();
+}
+
 // "Loading…" until the first data arrives, or "Couldn't load your data — Retry".
 function loadLine() {
   const p = document.createElement('p');
@@ -177,8 +193,7 @@ function renderRoute() {
   if (!main) return;
   hideTip(); // its target is about to be redrawn
   drawnDay = tradingDate();
-  // While Save / Discard / Stay is asked, Settings stays on screen whatever the address says.
-  const { page, id } = parseRoute(askingLeave ? currentHash : location.hash);
+  const { page, id } = parseRoute(shownHash());
   if (page !== renderedPage) clearPendingFocus();
   renderedPage = page;
   setActiveNav(page);
@@ -194,27 +209,30 @@ function renderRoute() {
     main.replaceChildren(tile);
     return;
   }
+  const visit = visitKey(shownHash(), dashState);
+  const animate = shouldAnimate(lastVisit, visit);
+  lastVisit = visit;
   if (page === 'trades') {
-    renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash, '#/trades') });
+    renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash, '#/trades'), animate });
     return;
   }
   if (page === 'fees') {
-    renderFees(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash, '#/fees') });
+    renderFees(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash, '#/fees'), animate });
     return;
   }
   if (page === 'sheet') {
-    renderSheet(main, { data, today: tradingDate(), state: sheetState, setState: setSheetState });
+    renderSheet(main, { data, today: tradingDate(), state: sheetState, setState: setSheetState, animate });
     return;
   }
   if (page === 'dashboard') {
-    renderDashboard(main, { data, today: tradingDate(), save: sync.save, store, navigate, state: dashState, setState: setDashState });
+    renderDashboard(main, { data, today: tradingDate(), save: sync.save, store, navigate, state: dashState, setState: setDashState, animate });
     return;
   }
   if (page === 'calendar') {
-    renderCalendar(main, { data, id, today: tradingDate(), navigate });
+    renderCalendar(main, { data, id, today: tradingDate(), navigate, animate });
     return;
   }
-  renderSettings(main, { data, save: sync.save, store });
+  renderSettings(main, { data, save: sync.save, store, animate });
 }
 
 function showLogin(message = null) {
@@ -223,6 +241,7 @@ function showLogin(message = null) {
   closeDashExtras();
   clearPendingFocus();
   renderedPage = null;
+  lastVisit = null;
   leaveTrades();
   leaveFees();
   main = null;
@@ -291,18 +310,18 @@ function checkForUpdate() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   checkForUpdate();
-  renderRoute();
+  redraw();
 });
 // A tab that never goes hidden (its own window, a second screen) still hears about new versions,
 // and re-renders when the trading day has changed since it last drew (new-entry dates follow).
 let drawnDay = tradingDate();
 window.addEventListener('focus', () => {
   checkForUpdate();
-  if (tradingDate() !== drawnDay) renderRoute();
+  if (tradingDate() !== drawnDay) redraw();
 });
 // And a window that stays in front past 07:00 moves to the new trading day within a minute.
 setInterval(() => {
-  if (document.visibilityState === 'visible' && tradingDate() !== drawnDay) renderRoute();
+  if (document.visibilityState === 'visible' && tradingDate() !== drawnDay) redraw();
 }, 60 * 1000);
 setInterval(checkForUpdate, 5 * 60 * 1000);
 
@@ -316,7 +335,7 @@ function addWash() {
 }
 addWash();
 // A window resized (or an iPad turned) across 700px redraws the page in the other layout.
-onLayoutChange(() => renderRoute());
+onLayoutChange(redraw);
 
 window.addEventListener('hashchange', routeChanged);
 window.addEventListener('online', () => {
