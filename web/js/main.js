@@ -5,8 +5,7 @@ import { createSync } from './sync.js';
 import { createSession } from './session.js';
 import { parseRoute, returnRoute, normalizeHash } from './router.js';
 import { renderShell, setActiveNav, setStatus, accountInfo } from './ui/shell.js';
-import { card } from './ui/kit.js';
-import { el, button } from './ui/dom.js';
+import { button } from './ui/dom.js';
 import { renderLogin } from './views/login.js';
 import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
 import { renderFees, leaveFees, feesRejected } from './views/fees.js';
@@ -21,7 +20,10 @@ import { hideTip } from './ui/tip.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
 import { onLayoutChange } from './ui/layout.js';
-import { visitKey, shouldAnimate, watchCards } from './ui/motion.js';
+import { visitKey, shouldAnimate } from './ui/motion.js';
+import { renderFortune } from './views/fortune.js';
+import { setTrail } from './ui/coins.js';
+import { readTrailPref } from './fortune/model.js';
 
 const root = document.getElementById('app');
 const session = createSession();
@@ -203,18 +205,8 @@ function renderRoute() {
   if (page !== 'trades' || data == null) leaveTrades();
   if (page !== 'fees' || data == null) leaveFees();
   if (page !== 'dashboard') closeDashExtras();
-  // Good fortune needs no data. A placeholder until the charm page is built.
-  if (page === 'fortune') {
-    const key = visitKey(shownHash(), dashState);
-    const fresh = shouldAnimate(lastVisit, key);
-    lastVisit = key;
-    const soon = card({ title: PAGES.fortune.title });
-    soon.append(el('p', { className: 'sub' }, 'Good fortune — coming soon'));
-    main.replaceChildren(soon);
-    watchCards(main, fresh);
-    return;
-  }
-  if (data == null) {
+  // Good fortune needs no data.
+  if (data == null && page !== 'fortune') {
     const tile = document.createElement('section');
     tile.className = 'tile';
     const h = document.createElement('h2');
@@ -228,6 +220,10 @@ function renderRoute() {
   const visit = visitKey(shownHash(), dashState);
   const animate = shouldAnimate(lastVisit, visit);
   lastVisit = visit;
+  if (page === 'fortune') {
+    renderFortune(main, { animate });
+    return;
+  }
   if (page === 'trades') {
     renderTrades(main, { data, id, today: tradingDate(), save: sync.save, store, navigate, returnTo: returnRoute(previousHash, '#/trades'), animate });
     return;
@@ -350,6 +346,8 @@ function addWash() {
   document.body.prepend(wash);
 }
 addWash();
+// Coins follow the cursor only if that was switched on (laptop).
+setTrail(readTrailPref(localStorage));
 // A window resized (or an iPad turned) across 700px redraws the page in the other layout.
 onLayoutChange(redraw);
 
