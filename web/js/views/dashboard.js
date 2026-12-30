@@ -70,6 +70,7 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
     // A typed or picked date redraws only the button text, the sub line and the cards: rebuilding the
     // date input would throw the keyboard back to its first segment and close a phone's date wheel.
     page.append(customRow(today, data, state, setState, () => {
+      page.classList.remove('opening'); // the new tiles do not pop in again
       nameCustomButton(switcher.lastElementChild, rangeNow(), today, phone);
       writeSub();
       const next = cardGrid();
@@ -83,12 +84,26 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
   page.append(grid, phone ? phoneReview(data, today, state, setState) : laptopReview(data, today));
 
   if (phone && animate) page.classList.add('opening'); // the stat tiles pop in
+  // The same visit redrawn: strips scrolled sideways stay where they were.
+  const scrolled = phone && !animate ? stripScrolls(root) : null;
   root.replaceChildren(page);
   slideThumb(switcher, lastPeriod, period);
   lastPeriod = period;
   restoreAfterRender(root, focus);
   watchCards(page, animate);
   showPickedBars(page);
+  if (scrolled) stripScrolls(page, scrolled);
+}
+
+const STRIPS = ['.dash-strip', '.mbars.wide', '.stick .seg', '.dash-where .chips'];
+
+// Reads how far each sideways strip is scrolled, or, given that, puts it back.
+function stripScrolls(root, saved) {
+  return STRIPS.map((selector, i) => {
+    const node = root.querySelector?.(selector);
+    if (node && saved?.[i] != null) node.scrollLeft = saved[i];
+    return node?.scrollLeft;
+  });
 }
 
 // The page is rebuilt on every change, so the thumb of the new switch starts under the period shown
@@ -118,8 +133,11 @@ function head(sub, switcher) {
 function periodSwitch(period, today, data, state, setState, phone) {
   // Custom opens its From / To row when chosen; tapping it again closes or reopens the row.
   const choose = (value) => {
-    if (value !== 'custom') return setState({ period: value, customOpen: false });
+    // Another period starts with its own latest bar picked.
+    const fresh = value === period ? {} : { pickedBar: null };
+    if (value !== 'custom') return setState({ ...fresh, period: value, customOpen: false });
     return setState({
+      ...fresh,
       period: value,
       customOpen: period !== 'custom' || !state.customOpen,
       custom: state.custom || quickRange('last30', today, data),
@@ -164,7 +182,7 @@ function customRow(today, data, state, setState, redraw) {
   }
   const picks = el('div', { className: 'dash-custom-picks' });
   for (const [id, label] of QUICK_PICKS) {
-    picks.append(keyed(button(label, 'small', () => setState({ custom: quickRange(id, today, data) })), `pick:${id}`));
+    picks.append(keyed(button(label, 'small', () => setState({ custom: quickRange(id, today, data), pickedBar: null })), `pick:${id}`));
   }
   row.append(dates, picks);
   return row;

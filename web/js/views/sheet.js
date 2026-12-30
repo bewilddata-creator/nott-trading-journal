@@ -133,7 +133,9 @@ function buildLaptop({ sel, search, period, what }) {
   filters.append(bar);
 
   const hello = el('div', { className: 'hello' });
-  hello.append(el('h1', {}, 'Sheet'), el('p', {}, 'Every trade in one table. Scroll sideways for the rest of the columns.'));
+  const words = el('div');
+  words.append(el('h1', {}, 'Sheet'), el('p', {}, 'Every trade in one table. Scroll sideways for the rest of the columns.'));
+  hello.append(words);
 
   const tbody = el('tbody');
   const thead = el('thead');

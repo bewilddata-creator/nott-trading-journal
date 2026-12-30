@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { visitKey, shouldAnimate, easeOutQuart, easeInOut, countValue } from '../../web/js/ui/motion.js';
+import { visitKey, shouldAnimate, easeOutQuart, easeInOut, countValue, watchCards } from '../../web/js/ui/motion.js';
 
 test('the dashboard period is part of the visit', () => {
   assert.notEqual(visitKey('#/dashboard', { period: 'month' }), visitKey('#/dashboard', { period: 'year' }));
@@ -40,4 +40,21 @@ test('countValue runs from 0 to exactly the target', () => {
   assert.equal(countValue(-50, 1), -50);
   const half = countValue(100, 0.5);
   assert.ok(half > 0 && half < 100);
+});
+
+test('cards a redraw threw away stop being observed', (t) => {
+  const observed = new Set();
+  const had = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = class {
+    observe(node) { observed.add(node); }
+    unobserve(node) { observed.delete(node); }
+  };
+  t.after(() => { globalThis.IntersectionObserver = had; });
+  const root = (cards) => ({ querySelectorAll: () => cards });
+  const old = { isConnected: true };
+  const next = { isConnected: true };
+  watchCards(root([old]), true);
+  old.isConnected = false;
+  watchCards(root([next]), true);
+  assert.deepEqual([...observed], [next]);
 });

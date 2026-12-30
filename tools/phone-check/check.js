@@ -65,6 +65,13 @@ export function dataset(today) {
     ...INSTRUMENTS.map(([value, parent], i) => ({ list: 'instrument', value, parent, active: true, sort: i + 1 })),
     ...STRATEGIES.map((value, i) => ({ list: 'strategy', value, parent: '', active: true, sort: i + 1 })),
   ];
+  // Long names and unbroken notes, which must wrap rather than widen the page.
+  const LONG_NAME = 'VERYLONGINSTRUMENTNAMEWITHNOSPACESPERPETUAL';
+  Object.assign(trades[0], { instrument: LONG_NAME, grade_note: 'x'.repeat(120), feeling_before: 'y'.repeat(160) });
+  Object.assign(trades[39], { instrument: LONG_NAME, strategy: 'Averagingdownintoaveryextendedbreakoutretest' });
+  fees[0].note = 'z'.repeat(140);
+  lists.push({ list: 'instrument', value: LONG_NAME, parent: trades[0].market, active: true, sort: 99 });
+
   return { trades, sizes, fees, lists, config: { size_groups_mode: 'auto' }, version: 1 };
 }
 
@@ -79,6 +86,7 @@ function routes(data) {
     { label: `trades/${openId}`, hash: `#/trades/${openId}` },
     { label: 'fees', hash: '#/fees' },
     { label: 'sheet', hash: '#/sheet' },
+    { label: 'fortune', hash: '#/fortune' },
     { label: 'settings', hash: '#/settings' },
   ];
 }

@@ -54,14 +54,22 @@ export function placeThumb(group, instant = false) {
   const thumb = group.querySelector('.thumb');
   const on = group.querySelector('button[aria-pressed="true"]');
   if (!thumb) return;
-  if (instant) group.classList.add('now');
-  thumb.style.width = `${on ? on.offsetWidth : 0}px`;
-  thumb.style.transform = `translateX(${on ? on.offsetLeft : 0}px)`;
-  if (on?.offsetWidth) group.dataset.placed = '1';
-  if (instant) {
+  // Nothing pressed (a cleared grade): the thumb fades where it is.
+  if (!on) {
+    thumb.style.opacity = '0';
+    return;
+  }
+  // Coming back from that, it appears under its button instead of sliding over.
+  const jump = instant || thumb.style.opacity === '0';
+  if (jump) group.classList.add('now');
+  thumb.style.width = `${on.offsetWidth}px`;
+  thumb.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (on.offsetWidth) group.dataset.placed = '1';
+  if (jump) {
     void thumb.offsetWidth; // apply before the slide comes back
     group.classList.remove('now');
   }
+  thumb.style.opacity = '';
 }
 
 export function seg(options, value, onPick, { label, wide = false, clearable = false } = {}) {

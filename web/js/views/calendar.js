@@ -124,7 +124,9 @@ export function renderCalendar(root, { data, id, today, navigate, animate = fals
   } else {
     others.push(boxed(barsCard(data, ym, today)), boxed(monthFigures(data, ym)));
     const hello = el('div', { className: 'hello' });
-    hello.append(el('h1', {}, 'Calendar'), el('p', {}, 'Pick a day to see its trades.'));
+    const words = el('div');
+    words.append(el('h1', {}, 'Calendar'), el('p', {}, 'Pick a day to see its trades.'));
+    hello.append(words);
     const left = el('div', { className: 'stack' });
     left.append(others[0], others[1]);
     const right = el('div', { className: 'stack' });
@@ -273,8 +275,8 @@ function bestAndWorst(data, ym, move) {
   return strip;
 }
 
-// The day's long / short ring and lines. The day panel shows the ring on the phone only: the
-// laptop has it in the pop-up (and a touch screen, which has no pop-up, keeps it in the panel) (Nott, 30 Dec 2026). A fees-only day has just the Fees line.
+// The day's long / short ring and lines. The laptop's panel leaves the ring to the pop-up, except
+// on a touch screen (Nott, 30 Dec 2026). A fees-only day has just the Fees line.
 function sidesBlock(d, withRing = true) {
   const box = el('div', { className: 'day-sides' });
   const ring = donutModel(d.long, d.short);

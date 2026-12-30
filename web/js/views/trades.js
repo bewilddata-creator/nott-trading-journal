@@ -62,9 +62,12 @@ function writeDraft(view) {
   view.draftPending = false;
   try {
     view.ctx.store.saveDraft(view.key, view.form);
+    view.draftKept = true;
   } catch {
     // A full storage quota must not break typing; the queue is what matters.
+    view.draftKept = false;
   }
+  if (view.draftEl) view.draftEl.textContent = draftNote(view);
 }
 
 function flushDraft() {
@@ -81,6 +84,7 @@ function scheduleDraft() {
 function dropDraft() {
   clearTimeout(v.draftTimer);
   v.draftPending = false;
+  v.draftKept = false;
   v.ctx.store.clearDraft(v.key);
 }
 
@@ -123,7 +127,7 @@ function fresh(root, ctx, step = 0) {
   if (id && !trade) return renderNotFound(root);
   const { form, restored } = initialForm(ctx, trade);
   v = {
-    mode: 'form', root, id, ctx, key: draftKey(id), form, dirty: restored,
+    mode: 'form', root, id, ctx, key: draftKey(id), form, dirty: restored, draftKept: restored,
     awaitingOwn: !!id && hasQueued(ctx.store, id), rejectedConflict: false, conflictFor: null, noticeToken: null,
     container: el('div', { className: 'trades-page' }),
     phone: isPhone(), step, trade,
@@ -140,9 +144,11 @@ function fresh(root, ctx, step = 0) {
 
 function pageHead(trade, today) {
   const head = el('header', { className: 'hello' });
-  head.append(
+  const words = el('div');
+  words.append(
     el('h1', {}, trade ? 'Edit trade' : 'Trade logging'),
     el('p', {}, trade ? positionName(trade, today) : 'Log a new trade, or pick an open position to close it.'));
+  head.append(words);
   return head;
 }
 

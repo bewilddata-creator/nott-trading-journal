@@ -128,8 +128,10 @@ function render(animate = false) {
 
   const phone = isPhone();
   const hello = el('div', { className: 'hello' });
-  if (!phone) hello.append(el('h1', {}, 'Settings'));
-  hello.append(el('p', {}, HINT));
+  const words = el('div');
+  if (!phone) words.append(el('h1', {}, 'Settings'));
+  words.append(el('p', {}, HINT));
+  hello.append(words);
 
   const grid = el('div', { className: 'grid' });
   grid.append(
@@ -397,6 +399,14 @@ function openEditor({ list, value }) {
   pop.setAttribute('aria-labelledby', ui.title.id);
   pop.append(ui.box);
   ui.pop = pop;
+  // Tabbing out of the pop-over closes it. (A click elsewhere is watchPopover's.)
+  pop.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    setTimeout(() => {
+      if (ui?.pop !== pop || pop.contains(document.activeElement)) return;
+      closeEditor(document.activeElement === document.body);
+    });
+  });
   page.append(pop);
   place();
   pop.scrollIntoView?.({ block: 'nearest' });

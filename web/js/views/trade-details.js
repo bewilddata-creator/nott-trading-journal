@@ -35,5 +35,22 @@ export function openTradeDetails(trade, data, today) {
     button('Close', 'btn', () => closeSheet()),
     el('a', { className: 'btn pri', href: `#/trades/${encodeURIComponent(r.id)}` }, 'Edit trade'),
   );
-  openSheet([title, sub, facts, actions]);
+  const opener = document.activeElement;
+  openSheet([title, sub, facts, actions], {
+    // New data may have redrawn the list underneath, the opening row with it.
+    onClose: ({ byRoute }) => {
+      if (!byRoute && opener && !opener.isConnected) focusRow(String(r.id));
+    },
+  });
+}
+
+// The row of the same trade (Sheet, Latest trades, the Calendar's day), else its list.
+function focusRow(id) {
+  const key = CSS.escape(id);
+  const row = document.querySelector(
+    `.sheet-list [data-id="${key}"], [data-focus="latest:${key}"], [data-focus="edit-trade:${key}"]`);
+  const target = row ?? document.querySelector('.sheet-list ul, .dash-latest-list');
+  if (!target) return;
+  if (!row) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
 }

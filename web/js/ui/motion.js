@@ -70,6 +70,7 @@ export function startCard(card, { still = false } = {}) {
 }
 
 let seen = null;
+const waiting = new Set(); // cards observed but not yet seen
 
 function observer() {
   seen ??= new IntersectionObserver((entries) => {
@@ -77,6 +78,7 @@ function observer() {
     for (const { target, isIntersecting } of entries) {
       if (!isIntersecting) continue;
       seen.unobserve(target);
+      waiting.delete(target);
       setTimeout(() => {
         if (target.classList.contains('in')) return; // a redraw already showed it
         target.classList.add('in');
@@ -90,9 +92,16 @@ function observer() {
 // Call once a view's cards are on the page, with the `animate` it was given.
 export function watchCards(root, animate) {
   const move = animate && !reducedMotion();
+  // Cards a redraw has thrown away are let go.
+  for (const card of waiting) {
+    if (card.isConnected) continue;
+    seen.unobserve(card);
+    waiting.delete(card);
+  }
   for (const card of root.querySelectorAll('.card')) {
     if (move) {
       observer().observe(card);
+      waiting.add(card);
     } else {
       card.classList.add('still', 'in');
       startCard(card, { still: true });

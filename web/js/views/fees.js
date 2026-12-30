@@ -145,7 +145,9 @@ function fresh(root, ctx) {
 function buildPage(animate) {
   const head = el('header', { className: 'hello' });
   const sub = 'Funding and trading fees that are not already inside a trade’s profit / loss.';
-  head.append(el('h1', {}, 'Fee logging'), el('p', {}, sub));
+  const words = el('div');
+  words.append(el('h1', {}, 'Fee logging'), el('p', {}, sub));
+  head.append(words);
   const month = v.ctx.today.slice(0, 7);
   const title = `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
   v.totalsHost = el('div', { className: 'fee-totals' });

@@ -162,9 +162,10 @@ export function gradeNoteField() {
 export const statusChoice = () =>
   choice('status', [['closed', 'Closed today'], ['open', 'Still open']], { onPick: () => showClosedFields() });
 
-// What the save bar says about the draft: nothing until there is something to keep.
+// What the save bar says about the draft: nothing until there is something to keep, and only
+// once it has really been stored.
 export function draftNote(view = v) {
-  return view.dirty ? 'Draft kept on this device' : '';
+  return view.dirty && view.draftKept ? 'Draft kept on this device' : '';
 }
 
 export function field(label, control, key, hint, extra) {
