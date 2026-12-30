@@ -1,0 +1,131 @@
+/* Charts in the light look: values from the mock-up (Docs/style idea/sample-light.html).
+   Loaded after app.css, which has the .row bars and the .card motion. */
+
+.plot { position: relative; min-width: 0; }
+.plot svg { display: block; width: 100%; overflow: visible; }
+
+/* Bars spring up from the 0 line, then a wave runs across them every few seconds. */
+.bar { animation: grow 1.05s var(--spring) backwards, wave 5.5s ease-in-out infinite; }
+svg .bar { transform-box: fill-box; }
+.bar.up { fill: var(--green); transform-origin: 50% 100%; }
+.bar.dn { fill: var(--red); transform-origin: 50% 0; }
+.still .bar { animation: none; }
+@keyframes grow { 0% { transform: scaleY(0); filter: brightness(1.35); } 70% { filter: brightness(1.2); } 100% { transform: scaleY(1); filter: none; } }
+@keyframes wave { 0%, 26%, 100% { transform: scaleY(1); } 9% { transform: scaleY(1.12); } 18% { transform: scaleY(.97); } }
+
+/* Review charts. Drawn at the box's width (views/charts.js), so text sizes are pixels. A wide
+   month chart scrolls, starting at its newest (right) end. */
+.chart { display: block; height: auto; direction: ltr; font: 500 11px var(--font); }
+.chart-months { overflow-x: auto; direction: rtl; }
+.chart-months .chart { overflow: hidden; max-width: none; margin-left: auto; }
+.chart-month:hover .bar { filter: brightness(.86) saturate(1.3); }
+.ax { fill: var(--ink3); }
+.gl { stroke: rgba(24,32,52,.07); }
+.zero { stroke: rgba(24,32,52,.22); }
+.chart-value { fill: var(--ink); font-weight: 800; stroke: var(--card); stroke-width: 3px; paint-order: stroke; }
+.chart-value.chart-pos, .chart-dot.chart-pos { fill: var(--green-ink); }
+.chart-value.chart-neg, .chart-dot.chart-neg { fill: var(--red-ink); }
+.chart-dot { fill: var(--ink); }
+
+/* Running P/L: shaded line, glowing head, pulsing end dot and a glint that keeps running. */
+.chart-line { fill: none; stroke: var(--blue); stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; }
+.shade { animation: breathe 4.5s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .62; } }
+.glint { fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; stroke-dasharray: 70 99999; animation: run 4.2s linear infinite; }
+.glint.go { opacity: .9; }
+@keyframes run { from { stroke-dashoffset: 70px; } to { stroke-dashoffset: calc(var(--len) * -1px); } }
+.head { fill: #fff; stroke: var(--blue); stroke-width: 3; filter: drop-shadow(0 0 7px var(--blue)) drop-shadow(0 0 14px var(--blue)); }
+.end { transition: opacity .4s; }
+.end-dot { fill: #fff; stroke: var(--blue); stroke-width: 2.8; }
+.pulse { fill: var(--blue); transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
+@keyframes pulse { from { transform: scale(1); opacity: .5; } to { transform: scale(4.2); opacity: 0; } }
+
+/* The guide shows only while its pop-up does. A sideways drag moves along the line;
+   up and down still scrolls the page. */
+.chart-box[tabindex] { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.chart-box:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 2px; border-radius: 8px; }
+.chart-hover { display: none; }
+.chart-box[aria-describedby] .chart-hover { display: inline; }
+.chart-guide { stroke: rgba(24,32,52,.22); stroke-dasharray: 3 4; }
+.chart-cursor { fill: var(--blue-ink); stroke: #fff; stroke-width: 2.5; }
+
+/* The strip under the Profit / loss card: HTML columns, so each is a tap target and a Tab stop. */
+.dash-daily { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; }
+.dash-daily-month { gap: 2px; }
+.dash-daily-dense { gap: 1px; }
+.dash-day { display: flex; flex-direction: column; align-items: center; min-width: 0; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
+.dash-day:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 0; }
+.dash-day[aria-describedby] { background: var(--soft); }
+.dash-day-up, .dash-day-down { width: 100%; display: flex; justify-content: center; }
+.dash-day-up { align-items: flex-end; border-bottom: 1px solid rgba(24,32,52,.22); }
+.dash-day-down { align-items: flex-start; }
+.dash-day-bar { width: 64%; max-width: 34px; border-radius: 6px; }
+.dash-day-bar.up { background: var(--green); }
+.dash-day-bar.dn { background: var(--red); }
+.dash-day:hover .dash-day-bar { filter: brightness(.86) saturate(1.3); }
+.dash-day-label { margin-top: 4px; font: 500 11px/14px var(--font); color: var(--ink3); min-height: 14px; white-space: nowrap; }
+.dash-day-label-end { align-self: flex-end; }
+.dash-day-future .dash-day-label { opacity: .5; }
+
+/* Breakdown rows: the mock-up's rows, with today's count column after the value. */
+.dash-rows { list-style: none; margin: 0; padding: 0; }
+.row { grid-template-columns: 112px minmax(0, 1fr) auto minmax(2ch, auto); }
+.row .rt i { width: var(--w, 0); }
+.card .row .rt i { width: 0; }
+.row .dash-count { font-size: 12px; }
+@media (max-width: 699px) {
+  .row { grid-template-columns: 96px minmax(0, 1fr) auto minmax(2ch, auto); }
+}
+
+/* Donuts: Long / short is blue / orange, wins / losses (Review) green / red, key underneath. */
+.donut { position: relative; width: 132px; height: 132px; margin: 4px auto 0; }
+.donut svg { display: block; overflow: visible; }
+circle.donut-track, .donut-arcs circle { fill: none; stroke-width: 14; }
+.donut-track { stroke: var(--soft); }
+.donut-arcs { transform-origin: 66px 66px; transform: rotate(-90deg); }
+.donut-arcs circle { stroke-linecap: round; transition: stroke-dasharray 1.5s cubic-bezier(.2,.9,.2,1), stroke-width .2s; }
+.card.in:not(.still) .donut-arcs { animation: spin 1.5s cubic-bezier(.2,.9,.2,1) backwards; }
+@keyframes spin { from { transform: rotate(-270deg); } to { transform: rotate(-90deg); } }
+.card:not(.in) .donut-arcs circle { stroke-dasharray: 0 999px; }
+.donut svg:hover circle[data-arc], .donut circle[tabindex]:focus-visible { stroke-width: 17; }
+.donut circle[tabindex]:focus { outline: none; }
+circle.donut-pos { stroke: var(--green); }
+circle.donut-neg { stroke: var(--red); }
+.dash-long-short circle.donut-pos, .day-sides circle.donut-pos { stroke: var(--blue); }
+.dash-long-short circle.donut-neg, .day-sides circle.donut-neg { stroke: var(--orange); }
+.donut-centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; /* the pointer goes through to the ring */ }
+.donut-total { font: 800 30px/32px var(--font); }
+.donut-unit { font-size: 12px; font-weight: 500; color: var(--ink3); }
+.donut-key { list-style: none; margin: 8px 0 0; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 20px; font-weight: 600; }
+.donut-key li { display: flex; align-items: center; gap: 6px; }
+.donut-key .dash-line { font-weight: 800; }
+.donut-swatch { width: 10px; height: 10px; border-radius: 999px; }
+.donut-swatch.donut-pos { background: var(--green); }
+.donut-swatch.donut-neg { background: var(--red); }
+.dash-long-short .donut-swatch.donut-pos { background: var(--blue); }
+.dash-long-short .donut-swatch.donut-neg { background: var(--orange); }
+
+/* Pop-up (ui/tip.js): the mock-up's dark bubble. Hover with a mouse, tap on touch screens. */
+.tip {
+  position: fixed; z-index: 60;
+  width: max-content; max-width: min(300px, calc(100vw - 16px));
+  padding: 8px 12px;
+  background: var(--ink); color: #fff;
+  border-radius: 12px;
+  box-shadow: 0 12px 28px -10px rgba(0,0,0,.45);
+  font-size: 13px; line-height: 1.35; overflow-wrap: anywhere;
+  pointer-events: none; /* with a mouse it never gets between the pointer and its target */
+  animation: tip-in .12s;
+}
+@keyframes tip-in { from { opacity: 0; transform: translateY(4px); } }
+@media not all and (hover: hover) and (pointer: fine) {
+  .tip { pointer-events: auto; } /* a tap on it closes it */
+}
+.tip .pnl-pos { color: var(--green); font-weight: 700; }
+.tip .pnl-neg { color: var(--red); font-weight: 700; }
+.tip .donut-track { stroke: rgba(255,255,255,.16); }
+.tip-details { display: grid; grid-template-columns: auto auto; gap: 2px 12px; }
+.tip-label, .tip-head { color: rgba(255,255,255,.72); }
+.tip-wide { grid-column: 1 / -1; }
+.tip-head { margin-bottom: 4px; }
+.tip-total { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.2); }

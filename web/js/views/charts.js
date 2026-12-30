@@ -1,12 +1,15 @@
 // The Review charts: running P/L (a line) and P/L by month (bars from a 0 line).
 // The *Model functions are pure geometry in viewBox units (tested); the builders draw them as SVG.
-// Label sizes are set in app.css by the chart's width, so they stay readable on a phone.
+// The builders draw at the box's real width (fit), so text and strokes keep their pixel sizes.
+// Each box is a .plot: it draws its final state, and _play({ still: false }) (ui/motion.js, when
+// its card comes into view) replays it from the start. Styles are in css/dashboard.css.
 import { daysBetween, formatDateLong, MONTHS } from '../dates.js';
 import { signed, signOf } from '../ui/pnl.js';
 import { el } from '../ui/dom.js';
 import { showTip, hideTip, tipOwner, hoverCapable, tipLine } from '../ui/tip.js';
 import { runningTip, nearestIndex } from '../ui/tip-text.js';
 import { pnlSpan } from '../ui/pnl.js';
+import { easeInOut, reducedMotion } from '../ui/motion.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 export function svgEl(tag, attrs, text) {
@@ -145,12 +148,31 @@ export function monthBarsModel(months, { w, h, pad }) {
   };
 }
 
+// When bar i of count springs up, and when the wave reaches it (ms): the more bars, the closer.
+export function barDelays(i, count) {
+  const gap = Math.min(55, 900 / count);
+  return [150 + i * gap, 2600 + i * gap * 1.6];
+}
+
+// Draws at `fallback` wide now, then again whenever the box turns out to have another width.
+function fit(box, fallback, draw) {
+  draw(fallback);
+  if (!globalThis.ResizeObserver) return;
+  let last = fallback;
+  new ResizeObserver(() => {
+    const w = Math.round(box.clientWidth);
+    if (!w || w === last) return;
+    last = w;
+    draw(w);
+  }).observe(box);
+}
+
 const noTrades = () => el('p', { className: 'hint' }, 'No trades yet');
 
 // The chart's box and its SVG; the box carries the text alternative.
-function frame(w, h, ariaLabel) {
-  const box = el('div', { className: 'chart-box', role: 'img', 'aria-label': ariaLabel });
-  const svg = svgEl('svg', { class: 'chart', viewBox: `0 0 ${w} ${h}`, width: '100%', 'aria-hidden': 'true' });
+function frame(cls, ariaLabel) {
+  const box = el('div', { className: `chart-box plot ${cls}`, role: 'img', 'aria-label': ariaLabel });
+  const svg = svgEl('svg', { class: 'chart still', width: '100%', 'aria-hidden': 'true' });
   box.append(svg);
   return { box, svg };
 }
@@ -160,43 +182,129 @@ const text = (x, y, anchor, cls, content) => svgEl('text', { x, y, 'text-anchor'
 const valueClass = (sign) => `chart-value${sign ? ` chart-${sign}` : ''}`;
 
 const LINE = { w: 360, h: 210, pad: { left: 48, right: 8, top: 22, bottom: 40 } };
+const LINE_MAX_H = 280;
+const DRAW_MS = 2600;
+let charts = 0; // gradient and clip ids are unique on the page
 
 export function runningChart(points) {
-  const { w, h, pad } = LINE;
-  const m = runningChartModel(points, LINE);
-  if (m.empty) return noTrades();
+  const { pad } = LINE;
+  if (!points.length) return noTrades();
   const last = points[points.length - 1];
   const lowest = Math.min(...points.map((p) => p.cents));
-  const { box, svg } = frame(w, h, `Running P/L from ${formatDateLong(points[0].date)} to ${formatDateLong(last.date)}, now ${signed(last.cents)}, lowest ${signed(lowest)}`);
-  const line = (y, cls) => svgEl('line', { x1: pad.left, x2: w - pad.right, y1: y, y2: y, class: cls });
-  for (const t of m.yTicks) {
-    svg.append(line(t.y, t.label === '0' ? 'chart-zero' : 'chart-grid'), text(pad.left - 6, t.y + 4, 'end', 'chart-axis', t.label));
-  }
-  for (const t of m.xTicks) svg.append(text(t.x, h - 5, 'middle', 'chart-axis', t.label));
-  svg.append(svgEl('path', { d: m.path, class: 'chart-line' }));
-  const dot = (p) => svgEl('circle', { cx: p.x, cy: p.y, r: 3.5, class: `chart-dot${p.sign ? ` chart-${p.sign}` : ''}` });
-  // "low" goes under its point, which is the bottom of the line; "now" goes above the line.
-  if (m.low) {
-    const anchor = m.low.x < w * 0.35 ? 'start' : m.low.x > w * 0.7 ? 'end' : 'middle';
-    svg.append(dot(m.low), text(m.low.x, m.low.y + 17, anchor, valueClass(m.low.sign), m.low.label));
-  }
-  svg.append(dot(m.now), text(m.now.labelX, m.now.labelY, 'end', valueClass(m.now.sign), m.now.label));
-  inspect(box, svg, m.points, points);
+  const { box, svg } = frame('chart-running', `Running P/L from ${formatDateLong(points[0].date)} to ${formatDateLong(last.date)}, now ${signed(last.cents)}, lowest ${signed(lowest)}`);
+  const id = ++charts;
+  const geo = { w: LINE.w, h: LINE.h, xy: [] };
+  const marks = inspect(box, svg, geo, points);
+  let parts;
+
+  const draw = (width) => {
+    const w = Math.max(260, width);
+    const h = Math.round(Math.min(LINE_MAX_H, Math.max(LINE.h, (w * LINE.h) / LINE.w)));
+    const m = runningChartModel(points, { w, h, pad });
+    Object.assign(geo, { w, h, xy: m.points });
+    if (tipOwner() === box) hideTip();
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+    const stop = (offset, opacity) => svgEl('stop', { offset, 'stop-color': 'var(--blue)', 'stop-opacity': opacity });
+    const gradient = svgEl('linearGradient', { id: `shade-${id}`, x1: 0, y1: 0, x2: 0, y2: 1 });
+    gradient.append(stop(0, 0.5), stop(1, 0));
+    const wipe = svgEl('rect', { x: 0, y: 0, width: w, height: h });
+    const clip = svgEl('clipPath', { id: `wipe-${id}` });
+    clip.append(wipe);
+    const defs = svgEl('defs', {});
+    defs.append(gradient, clip);
+    svg.replaceChildren(defs);
+
+    const line = (y, cls) => svgEl('line', { x1: pad.left, x2: w - pad.right, y1: y, y2: y, class: cls });
+    for (const t of m.yTicks) {
+      svg.append(line(t.y, t.label === '0' ? 'zero' : 'gl'), text(pad.left - 8, t.y + 4, 'end', 'ax', t.label));
+    }
+    for (const t of m.xTicks) svg.append(text(t.x, h - 5, 'middle', 'ax', t.label));
+
+    const floor = h - pad.bottom;
+    const [first] = m.points;
+    const end = m.points[m.points.length - 1];
+    const shade = svgEl('path', {
+      d: `${m.path} L${end[0]} ${floor} L${first[0]} ${floor} Z`,
+      class: 'shade', fill: `url(#shade-${id})`, 'clip-path': `url(#wipe-${id})`,
+    });
+    const path = svgEl('path', { d: m.path, class: 'chart-line' });
+    const glint = svgEl('path', { d: m.path, class: reducedMotion() ? 'glint' : 'glint go' });
+    const head = svgEl('circle', { r: 6.5, class: 'head' });
+    head.style.visibility = 'hidden';
+    svg.append(shade, path, glint, head);
+
+    // The end dot and the two figures appear when the line has arrived.
+    const finish = svgEl('g', { class: 'end' });
+    // "low" goes under its point, which is the bottom of the line; "now" goes above the line.
+    if (m.low) {
+      const anchor = m.low.x < w * 0.35 ? 'start' : m.low.x > w * 0.7 ? 'end' : 'middle';
+      finish.append(
+        svgEl('circle', { cx: m.low.x, cy: m.low.y, r: 3.5, class: `chart-dot${m.low.sign ? ` chart-${m.low.sign}` : ''}` }),
+        text(m.low.x, m.low.y + 17, anchor, valueClass(m.low.sign), m.low.label),
+      );
+    }
+    finish.append(
+      svgEl('circle', { cx: m.now.x, cy: m.now.y, r: 5, class: 'pulse' }),
+      svgEl('circle', { cx: m.now.x, cy: m.now.y, r: 5, class: 'end-dot' }),
+      text(m.now.labelX, m.now.labelY, 'end', valueClass(m.now.sign), m.now.label),
+    );
+    svg.append(finish, ...marks.nodes);
+    parts = { path, wipe, head, glint, finish, w };
+    const len = path.getTotalLength?.();
+    if (len) glint.style.setProperty('--len', len);
+  };
+  fit(box, LINE.w, draw);
+
+  // A glowing dot leads the line across, the shade follows, and the glint starts when it arrives.
+  box._play = ({ still } = {}) => {
+    if (still || reducedMotion()) return;
+    const { path, wipe, head, glint, finish, w } = parts;
+    const len = path.getTotalLength();
+    glint.style.setProperty('--len', len);
+    path.style.strokeDasharray = len;
+    path.style.strokeDashoffset = len;
+    wipe.setAttribute('width', 0);
+    head.style.visibility = '';
+    finish.style.opacity = 0;
+    glint.classList.remove('go');
+    head.setAttribute('cx', geo.xy[0][0]);
+    head.setAttribute('cy', geo.xy[0][1]);
+    const t0 = performance.now();
+    const tick = (now) => {
+      if (!path.isConnected) return; // redrawn (finished) or gone
+      const k = Math.max(0, Math.min(1, (now - t0) / DRAW_MS));
+      const e = easeInOut(k);
+      const at = path.getPointAtLength(len * e);
+      path.style.strokeDashoffset = len * (1 - e);
+      wipe.setAttribute('width', at.x + 1);
+      head.setAttribute('cx', at.x);
+      head.setAttribute('cy', at.y);
+      if (k < 1) return requestAnimationFrame(tick);
+      path.style.strokeDasharray = '';
+      wipe.setAttribute('width', w);
+      head.style.visibility = 'hidden';
+      finish.style.opacity = 1;
+      glint.classList.add('go');
+    };
+    requestAnimationFrame(tick);
+  };
   return box;
 }
 
 // A guide line and dot that snap to the nearest point under the mouse or finger (or the arrow
 // keys), with that date's figures in a pop-up. app.css shows them only while the pop-up is open.
-function inspect(box, svg, xy, points) {
-  if (!box.addEventListener) return;
-  const { w, h, pad } = LINE;
-  const guide = svgEl('line', { y1: pad.top, y2: h - pad.bottom, class: 'chart-guide' });
-  const dot = svgEl('circle', { r: 4.5, class: 'chart-cursor' });
+// geo: { w, h, xy } as last drawn. Returns { nodes } for each drawing to append.
+function inspect(box, svg, geo, points) {
+  const { pad } = LINE;
+  const guide = svgEl('line', { y1: pad.top, class: 'chart-guide' });
+  const dot = svgEl('circle', { r: 5.5, class: 'chart-cursor' });
   const marks = svgEl('g', { class: 'chart-hover' });
   marks.append(guide, dot);
-  svg.append(marks);
-  const xs = xy.map(([x]) => x);
-  let at = xs.length - 1;
+  const drawn = { nodes: [marks] };
+  if (!box.addEventListener) return drawn;
+  const xs = () => geo.xy.map(([x]) => x);
+  let at = points.length - 1;
   const content = () => {
     const t = runningTip(points, at);
     const node = el('div');
@@ -205,21 +313,22 @@ function inspect(box, svg, xy, points) {
   };
   const show = (i) => {
     at = i;
-    const [x, y] = xy[i];
+    const [x, y] = geo.xy[i];
+    guide.setAttribute('y2', geo.h - pad.bottom);
     guide.setAttribute('x1', x);
     guide.setAttribute('x2', x);
     dot.setAttribute('cx', x);
     dot.setAttribute('cy', y);
     showTip(box, content(), () => {
       const r = svg.getBoundingClientRect();
-      const px = r.left + (x / w) * r.width;
-      const py = r.top + (y / h) * r.height;
+      const px = r.left + (x / geo.w) * r.width;
+      const py = r.top + (y / geo.h) * r.height;
       return { left: px, right: px, top: py - 8, bottom: py + 8 };
     });
   };
   const under = (e) => {
     const r = svg.getBoundingClientRect();
-    return nearestIndex(xs, ((e.clientX - r.left) / r.width) * w);
+    return nearestIndex(xs(), ((e.clientX - r.left) / r.width) * geo.w);
   };
   const close = () => {
     if (tipOwner() === box) hideTip();
@@ -261,14 +370,15 @@ function inspect(box, svg, xy, points) {
     if (hoverCapable()) close();
   });
   box.addEventListener('keydown', (e) => {
-    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: xs.length - 1 }[e.key];
-    if (to === undefined || to < 0 || to >= xs.length) return;
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: points.length - 1 }[e.key];
+    if (to === undefined || to < 0 || to >= points.length) return;
     e.preventDefault();
     show(to);
   });
+  return drawn;
 }
 
-const BARS = { w: 360, h: 200, pad: { left: 4, right: 4, top: 22, bottom: 22 } };
+const BARS = { w: 360, h: 170, pad: { left: 4, right: 4, top: 22, bottom: 22 } };
 
 export function monthBars(months) {
   if (!months.length) return noTrades();
@@ -276,28 +386,43 @@ export function monthBars(months) {
   // Each month needs room for its value. With many months the drawing gets wider than the card,
   // which then scrolls (starting at the newest month) instead of shrinking the text.
   const slot = Math.max(...months.map((x) => signed(x.cents).length)) * 7.6 + 2;
-  const w = Math.max(BARS.w, Math.ceil(months.length * slot) + pad.left + pad.right);
-  const m = monthBarsModel(months, { w, h, pad });
-  const { box, svg } = frame(w, h, `P/L by month: ${m.bars.map((b) => `${b.label} ${b.value}`).join(', ')}`);
-  // app.css turns this into a minimum width that keeps the text at 10px or more.
-  svg.classList.add('chart-months');
-  svg.style.setProperty('--chart-w', w);
-  for (const b of m.bars) {
-    const g = svgEl('g', {});
-    g.append(svgEl('title', {}, `${b.label} ${b.value}`));
-    const centre = b.x + b.width / 2;
-    if (b.sign) {
-      const height = Math.max(b.height, 1);
-      g.append(svgEl('rect', {
-        x: b.x, y: b.sign === 'pos' ? m.zeroY - height : m.zeroY, width: b.width, height,
-        rx: Math.min(4, height / 2), class: `chart-bar-${b.sign}`,
-      }));
-      g.append(text(centre, b.sign === 'pos' ? m.zeroY - height - 6 : m.zeroY + height + 15, 'middle', valueClass(b.sign), b.value));
-    }
-    // The month name sits on the side of the 0 line that its bar leaves free.
-    g.append(text(centre, b.sign === 'pos' ? m.zeroY + 16 : m.zeroY - 7, 'middle', 'chart-axis', b.label));
-    svg.append(g);
-  }
-  svg.append(svgEl('line', { x1: pad.left, x2: w - pad.right, y1: m.zeroY, y2: m.zeroY, class: 'chart-zero' }));
+  const needed = Math.ceil(months.length * slot) + pad.left + pad.right;
+  const labels = monthBarsModel(months, BARS).bars.map((b) => `${b.label} ${b.value}`);
+  const { box, svg } = frame('chart-months', `P/L by month: ${labels.join(', ')}`);
+
+  const draw = (width) => {
+    const w = Math.max(width, needed);
+    const m = monthBarsModel(months, { w, h, pad });
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.style.width = w > width ? `${w}px` : '100%';
+    svg.replaceChildren(svgEl('line', { x1: pad.left, x2: w - pad.right, y1: m.zeroY, y2: m.zeroY, class: 'zero' }));
+    m.bars.forEach((b, i) => {
+      const g = svgEl('g', { class: 'chart-month' });
+      g.append(svgEl('title', {}, `${b.label} ${b.value}`));
+      const centre = b.x + b.width / 2;
+      if (b.sign) {
+        const width = Math.min(34, b.width);
+        const height = Math.max(b.height, 2);
+        const [grow, wave] = barDelays(i, m.bars.length);
+        const bar = svgEl('rect', {
+          x: centre - width / 2, y: b.sign === 'pos' ? m.zeroY - height : m.zeroY, width, height,
+          rx: Math.min(6, width / 2, height / 2), class: `bar ${b.sign === 'pos' ? 'up' : 'dn'}`,
+        });
+        bar.style.animationDelay = `${grow}ms,${wave}ms`;
+        g.append(bar, text(centre, b.sign === 'pos' ? m.zeroY - height - 6 : m.zeroY + height + 15, 'middle', valueClass(b.sign), b.value));
+      }
+      // The month name sits on the side of the 0 line that its bar leaves free.
+      g.append(text(centre, b.sign === 'pos' ? m.zeroY + 16 : m.zeroY - 7, 'middle', 'ax', b.label));
+      svg.append(g);
+    });
+  };
+  // A redraw for a new width shows the bars as they stand: they spring up once.
+  fit(box, BARS.w, (width) => {
+    svg.classList.add('still');
+    draw(width);
+  });
+  box._play = ({ still } = {}) => {
+    if (!still) svg.classList.remove('still');
+  };
   return box;
 }

@@ -18,7 +18,7 @@ import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { attachTip, tipLine, hoverCapable } from '../ui/tip.js';
 import { barTipModel, barTradeCount, periodSides, latestTipRows } from '../ui/tip-text.js';
 import { el, button } from '../ui/dom.js';
-import { svgEl } from './charts.js';
+import { svgEl, barDelays } from './charts.js';
 
 const EMPTY = {
   today: 'No trades today', week: 'No trades this week', month: 'No trades this month',
@@ -78,7 +78,7 @@ export function countsModel(data, from, to) {
 
 // The Long / short donut: one ring, long from 12 o'clock clockwise, then short.
 // Lengths are along a circle of radius DONUT_R; a small gap separates two segments.
-export const DONUT_R = 54;
+export const DONUT_R = 50;
 export function donutModel(long, short) {
   const total = long + short;
   if (!(total > 0)) return null;
@@ -320,29 +320,34 @@ export function reviewModel(data, today) {
 
 // ---- DOM helpers (used by the cards and the Review panel) ----
 
-// Breakdown rows: label, a centre-line bar (profit right in teal, loss left in amber), P/L, count.
+// Breakdown rows: label, a bar from the left (green profit, red loss), P/L, count. The bar's
+// length is data-w: ui/motion.js grows it when its card comes into view; outside a card
+// (--w) it is simply drawn.
 export function rowList(rows) {
-  const ul = el('ul', { className: 'dash-rows dash-bars' });
+  const ul = el('ul', { className: 'rows dash-rows' });
   const pcts = barPercents(rows);
   rows.forEach((r, i) => {
-    const li = el('li');
-    const bar = el('span', { className: 'dash-bar', 'aria-hidden': 'true' });
-    const neg = el('span', { className: 'dash-bar-half dash-bar-neg' });
-    const pos = el('span', { className: 'dash-bar-half dash-bar-pos' });
-    const fill = el('span', { className: 'dash-bar-fill' });
-    fill.style.width = `${pcts[i]}%`;
-    (r.cents < 0 ? neg : pos).append(fill);
-    bar.append(neg, pos);
+    const li = el('li', { className: 'row' });
+    const track = el('span', { className: 'rt', 'aria-hidden': 'true' });
+    const fill = el('i', { className: r.cents < 0 ? 'dn' : 'up' });
+    const pct = r.count === 0 ? 0 : Math.max(3, pcts[i]);
+    fill.dataset.w = String(pct);
+    fill.style.setProperty('--w', `${pct}%`);
+    track.append(fill);
+    const value = pnlSpan(r.pl, r.plSign);
+    value.classList.add('rv');
     li.append(
-      el('span', { className: 'dash-label' }, r.label),
-      bar,
-      pnlSpan(r.pl, r.plSign),
+      el('span', { className: 'rl dash-label' }, r.label),
+      track,
+      value,
       el('span', { className: 'dash-count' }, r.count == null ? '' : String(r.count)),
     );
     ul.append(li);
   });
   return ul;
 }
+
+const STRIP_H = 134; // drawn height of the two halves together (the model counts in DAILY_H)
 
 // The bar strip: columns around a zero line, labelled S M T W T F S (week), by date, or by month.
 // Each column up to today has a pop-up; the columns are one Tab stop, moved along with the arrows.
@@ -352,20 +357,23 @@ function barStrip(m, ctx) {
   const named = m.days.filter((d) => d.pl).map((d) => `${nameOf(d)} ${d.pl}`);
   const none = `No profit or loss ${monthly ? 'in any month' : 'on any day'} yet`;
   const strip = el('div', {
-    className: `dash-daily${m.days.length > 7 ? ' dash-daily-month' : ''}${m.days.length > 40 ? ' dash-daily-dense' : ''}`,
+    className: `dash-daily plot still${m.days.length > 7 ? ' dash-daily-month' : ''}${m.days.length > 40 ? ' dash-daily-dense' : ''}`,
     role: 'group',
     'aria-label': named.length ? `${monthly ? 'Monthly' : 'Daily'} profit and loss: ${named.join(', ')}` : none,
   });
   const cols = [];
-  for (const d of m.days) {
+  const k = STRIP_H / DAILY_H;
+  m.days.forEach((d, i) => {
     const col = el('span', { className: `dash-day${d.future ? ' dash-day-future' : ''}` });
     const up = el('span', { className: 'dash-day-up' });
     const down = el('span', { className: 'dash-day-down' });
-    up.style.height = `${m.upPx}px`;
-    down.style.height = `${m.downPx}px`;
+    up.style.height = `${m.upPx * k}px`;
+    down.style.height = `${m.downPx * k}px`;
     if (d.px > 0) {
-      const bar = el('span', { className: `dash-day-bar ${d.cents > 0 ? 'pos' : 'neg'}` });
-      bar.style.height = `${Math.min(d.px, d.cents > 0 ? m.upPx : m.downPx)}px`;
+      const bar = el('span', { className: `dash-day-bar bar ${d.cents > 0 ? 'up' : 'dn'}` });
+      bar.style.height = `${Math.min(d.px, d.cents > 0 ? m.upPx : m.downPx) * k}px`;
+      const [grow, wave] = barDelays(i, m.days.length);
+      bar.style.animationDelay = `${grow}ms,${wave}ms`;
       (d.cents > 0 ? up : down).append(bar);
     }
     col.append(up, down, el('span', { className: `dash-day-label${d.labelEnd ? ' dash-day-label-end' : ''}` }, d.label));
@@ -374,8 +382,11 @@ function barStrip(m, ctx) {
       cols.push(col);
     }
     strip.append(col);
-  }
+  });
   roving(cols);
+  strip._play = ({ still } = {}) => {
+    if (!still) strip.classList.remove('still');
+  };
   return strip;
 }
 
@@ -426,21 +437,30 @@ function wrap(tag, className, child) {
 
 const hint = (text) => el('p', { className: 'hint' }, text);
 
-const DONUT_SIZE = 2 * DONUT_R + 24;
+const DONUT_SIZE = 2 * DONUT_R + 32;
 
-// The ring itself, drawn `px` wide.
+// The ring itself, drawn `px` wide. Each segment's length is data-arc, which ui/motion.js
+// grows from nothing when its card comes into view.
 export function donutRing(d, px = DONUT_SIZE) {
   const size = DONUT_SIZE;
   const mid = size / 2;
   const svg = svgEl('svg', { width: px, height: px, viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true' });
-  const ring = (cls, seg) => svgEl('circle', {
-    class: cls, cx: mid, cy: mid, r: DONUT_R, fill: 'none', 'stroke-width': 16,
-    'stroke-dasharray': `${seg.dash.toFixed(2)} ${d.circumference.toFixed(2)}`,
-    'stroke-dashoffset': seg.offset.toFixed(2), transform: `rotate(-90 ${mid} ${mid})`,
-  });
-  svg.append(svgEl('circle', { class: 'donut-track', cx: mid, cy: mid, r: DONUT_R, fill: 'none', 'stroke-width': 16 }));
-  if (d.long.dash > 0) svg.append(ring('donut-pos', d.long));
-  if (d.short.dash > 0) svg.append(ring('donut-neg', d.short));
+  const ring = (cls, seg) => {
+    const node = svgEl('circle', {
+      class: cls, cx: mid, cy: mid, r: DONUT_R,
+      'stroke-dasharray': `${seg.dash.toFixed(2)} ${d.circumference.toFixed(2)}`,
+      'stroke-dashoffset': seg.offset.toFixed(2),
+    });
+    node.dataset.arc = seg.dash.toFixed(2);
+    node.dataset.circ = d.circumference.toFixed(2);
+    return node;
+  };
+  const arcs = svgEl('g', { class: 'donut-arcs' });
+  const segments = [['donut-pos', d.long], ['donut-neg', d.short]].filter(([, seg]) => seg.dash > 0);
+  // The smaller segment goes on top, so the larger one's round ends never hide it.
+  segments.sort((a, b) => b[1].dash - a[1].dash);
+  arcs.append(...segments.map(([cls, seg]) => ring(cls, seg)));
+  svg.append(svgEl('circle', { class: 'donut-track', cx: mid, cy: mid, r: DONUT_R }), arcs);
   return svg;
 }
 
@@ -470,13 +490,19 @@ function segmentTips(box, svg, d, sides) {
   }
 }
 
-// Two-part ring with a figure in the middle; part one is teal (.donut-pos), part two amber (.donut-neg).
+// Two-part ring with a figure in the middle; part one is .donut-pos, part two .donut-neg.
 export function donut(d, centre, unit, ariaLabel, sides) {
   const box = el('div', { className: 'donut', role: 'img', 'aria-label': ariaLabel });
   const svg = donutRing(d);
   if (sides) segmentTips(box, svg, d, sides);
   const mid2 = el('div', { className: 'donut-centre' });
-  mid2.append(el('span', { className: 'donut-total' }, centre), el('span', { className: 'donut-unit' }, unit));
+  const total = el('span', { className: 'donut-total' }, centre);
+  const number = /^(\d+)(%?)$/.exec(centre);
+  if (number) {
+    total.dataset.count = number[1];
+    total.dataset.kind = number[2] ? 'pct' : 'int';
+  }
+  mid2.append(total, el('span', { className: 'donut-unit' }, unit));
   box.append(svg, mid2);
   return box;
 }

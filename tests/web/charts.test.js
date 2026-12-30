@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runningChartModel, monthBarsModel } from '../../web/js/views/charts.js';
+import { runningChartModel, monthBarsModel, barDelays } from '../../web/js/views/charts.js';
 
 const box = { w: 360, h: 210, pad: { left: 48, right: 8, top: 22, bottom: 40 } };
 const pts = (...list) => list.map(([date, v]) => ({ date, cents: v * 100 }));
@@ -142,4 +142,10 @@ test('running chart: the now label never sits on the line and stays inside the d
     for (let i = 1; i < xy.length; i++) assert.ok(!crossesBox(xy[i - 1], xy[i], r), `${name}: segment ${i} crosses the now label`);
     assert.ok(r.top >= 0 && r.right <= box.w && r.left >= box.pad.left, `${name}: inside the drawing`);
   }
+});
+
+test('barDelays: grow then wave, the gap shrinking when there are many bars', () => {
+  assert.deepEqual(barDelays(0, 10), [150, 2600]);
+  assert.deepEqual(barDelays(2, 10), [150 + 2 * 55, 2600 + 2 * 55 * 1.6]);
+  assert.deepEqual(barDelays(1, 100), [159, 2600 + 9 * 1.6]);
 });

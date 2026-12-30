@@ -490,8 +490,6 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
 .dash-streaks > p:last-child { margin: 0; }
 .dash-win-loss .dash-rows { margin-bottom: 12px; }
 .dash-win-loss .dash-sentence { margin: 0; }
-.dash-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.dash-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(3ch, auto); gap: 8px; align-items: baseline; }
 .dash-label { min-width: 0; overflow-wrap: anywhere; }
 .dash-count { color: var(--ink2); text-align: right; }
 .dash-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
@@ -521,30 +519,6 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
 .dash-chart { min-width: 0; }
 .dash-chart h3 { margin: 0 0 4px; font: 600 11px/16px var(--font); color: var(--ink2); }
 .dash-chart > p { margin: 0 0 8px; }
-/* Review charts. Text sizes are in viewBox units, so they follow the chart's own width: each
-   renders at 10px or more at the 390px phone width and up. A wide month chart scrolls, starting at its newest (right) end. */
-.chart-box { container-type: inline-size; overflow-x: auto; direction: rtl; }
-.chart { display: block; height: auto; direction: ltr; font: 600 12.5px var(--font); }
-.chart-axis { fill: var(--ink2); }
-.chart-value { fill: var(--ink); stroke: var(--card); stroke-width: 3px; paint-order: stroke; }
-.chart-grid { stroke: var(--hair2); opacity: .6; }
-.chart-zero { stroke: var(--ink2); }
-.chart-line { fill: none; stroke: var(--green-ink); stroke-width: 2; stroke-linejoin: round; }
-.chart-dot { fill: var(--ink); }
-.chart-value.chart-pos, .chart-dot.chart-pos { fill: var(--green-ink); }
-.chart-value.chart-neg, .chart-dot.chart-neg { fill: var(--red-ink); }
-.chart-bar-pos { fill: var(--green); }
-.chart-bar-neg { fill: var(--red); }
-/* The month chart is --chart-w units wide: its minimum width is 10px / font size per unit. */
-.chart-months { min-width: calc(var(--chart-w) * .8px); }
-@container (min-width: 420px) {
-  .chart { font-size: 11px; }
-  .chart-months { min-width: calc(var(--chart-w) * .92px); }
-}
-/* Not the month chart: its slots are sized for 12.5, and its minimum width already covers this. */
-@container (max-width: 290px) {
-  .chart:not(.chart-months) { font-size: 15px; }
-}
 .dash-review-ask p { margin-bottom: 0; }
 .dash-review-ask .dash-actions { margin-top: 12px; }
 @media (max-width: 480px) {
@@ -616,55 +590,6 @@ button.cal-day:focus-visible { outline: 2px solid var(--blue-ink); outline-offse
   .cal-title { min-width: 0; }
   .cal-pl { font-size: clamp(8px, 2.2vw, 10px); letter-spacing: -0.2px; }
 }
-/* Donuts: Long / short is blue / orange, wins / losses (Review) green / red, key underneath. */
-.donut { position: relative; width: 132px; height: 132px; margin: 4px auto 0; }
-.donut svg { display: block; }
-.donut-track { stroke: var(--hair2); }
-circle.donut-pos { stroke: var(--green); }
-circle.donut-neg { stroke: var(--red); }
-.donut-centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.donut-total { font: 600 22px/26px var(--font); }
-.donut-unit { font-size: 11px; color: var(--ink2); }
-.donut-key { list-style: none; margin: 8px 0 0; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 20px; }
-.donut-key li { display: flex; align-items: center; gap: 6px; }
-.donut-swatch { width: 10px; height: 10px; border-radius: 2px; }
-.donut-swatch.donut-pos { background: var(--green); }
-.donut-swatch.donut-neg { background: var(--red); }
-.dash-long-short circle.donut-pos, .day-sides circle.donut-pos { stroke: var(--blue); }
-.dash-long-short circle.donut-neg, .day-sides circle.donut-neg { stroke: var(--orange); }
-.dash-long-short .donut-swatch.donut-pos { background: var(--blue); }
-.dash-long-short .donut-swatch.donut-neg { background: var(--orange); }
-/* Breakdown rows with centre-line bars: profit grows right (green), loss grows left (red). */
-/* The columns belong to the list and each row borrows them, so the bars line up down the list. */
-.dash-rows.dash-bars { grid-template-columns: minmax(0, 7em) minmax(40px, 1fr) auto minmax(2ch, auto); column-gap: 6px; }
-.dash-rows.dash-bars li { grid-template-columns: subgrid; grid-column: 1 / -1; column-gap: 6px; align-items: center; }
-.dash-bars .pnl { text-align: right; white-space: nowrap; }
-/* Without subgrid: each row has its own grid, so the P/L and count columns get a fixed width. */
-@supports not (grid-template-columns: subgrid) {
-  .dash-rows.dash-bars { grid-template-columns: minmax(0, 1fr); }
-  .dash-rows.dash-bars li { grid-template-columns: minmax(0, 7em) minmax(40px, 1fr) 11ch 3ch; }
-}
-.dash-bar { display: flex; height: 12px; }
-.dash-bar-half { width: 50%; display: flex; }
-.dash-bar-neg { justify-content: flex-end; }
-.dash-bar-pos { border-left: 1px solid var(--ink2); }
-.dash-bar-neg .dash-bar-fill { background: var(--red); border-radius: 2px 0 0 2px; }
-.dash-bar-pos .dash-bar-fill { background: var(--green); border-radius: 0 2px 2px 0; }
-/* Daily strip under the Profit / loss card. */
-.dash-daily { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; }
-.dash-daily-month { gap: 2px; }
-.dash-daily-dense { gap: 1px; }
-.dash-day { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.dash-day-up, .dash-day-down { width: 100%; display: flex; justify-content: center; }
-.dash-day-up { align-items: flex-end; border-bottom: 1px solid var(--hair2); }
-.dash-day-down { align-items: flex-start; }
-.dash-day-bar { width: 70%; max-width: 22px; }
-.dash-day-bar.pos { background: var(--green); border-radius: 2px 2px 0 0; }
-.dash-day-bar.neg { background: var(--red); border-radius: 0 0 2px 2px; }
-.dash-day-label { margin-top: 4px; font: 10px/12px var(--font); color: var(--ink2); min-height: 12px; white-space: nowrap; }
-.dash-day-label-end { align-self: flex-end; }
-.dash-day-future .dash-day-label { opacity: .5; }
-
 /* Phone widths: every tap target is at least 36 px (inline text links excepted). Last in the
    file so it wins over the base sizes above; wider screens keep their compact controls. */
 @media (max-width: 480px) {
@@ -812,38 +737,9 @@ dialog.choice p { margin: 0 0 16px; }
   .trade-form .form-actions, .settings-bar { bottom: calc(var(--tabbar-h) + 8px); padding-bottom: 12px; }
 }
 
-/* Pop-up (ui/tip.js): hover with a mouse, tap on touch screens. */
-.tip {
-  position: fixed; z-index: 30;
-  width: max-content; max-width: min(300px, calc(100vw - 16px));
-  padding: 8px 10px;
-  background: var(--card); color: var(--ink);
-  border: 1px solid var(--hair); border-radius: 12px;
-  box-shadow: 0 12px 28px -10px rgba(24,32,52,.35);
-  font-size: 12px; line-height: 17px; overflow-wrap: anywhere;
-  pointer-events: none; /* with a mouse it never gets between the pointer and its target */
-}
-@media not all and (hover: hover) and (pointer: fine) {
-  .tip { pointer-events: auto; } /* a tap on it closes it */
-}
-.tip-details { display: grid; grid-template-columns: auto auto; gap: 2px 12px; }
-.tip-label { color: var(--ink2); }
-.tip-wide { grid-column: 1 / -1; }
-.tip-head { color: var(--ink2); margin-bottom: 4px; }
-.tip-total { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--hair2); }
-
 .day-sides { display: flex; align-items: center; gap: 12px; }
 .day-sides svg { flex: none; }
 .day-lines { display: grid; gap: 2px; font-size: 12px; }
-
-.dash-day:focus-visible { outline: 1px solid var(--blue-ink); outline-offset: 0; }
-.dash-day { -webkit-tap-highlight-color: transparent; }
-.dash-day[aria-describedby] { background: var(--soft); }
-
-/* Donut segments: the centre figure lets the pointer through to the ring. */
-.donut-centre { pointer-events: none; }
-.donut circle[tabindex]:focus { outline: none; }
-.donut circle[tabindex]:hover, .donut circle[tabindex]:focus-visible { stroke-width: 20; }
 
 /* With a mouse, the donut's pop-ups show what Long against short did (Nott, 30 Dec 2026).
    Phones and touch screens keep the card. */
@@ -867,15 +763,6 @@ dialog.choice p { margin: 0 0 16px; }
   /* A full-size tap target that does not make the row taller. */
   .sheet-table .held { min-height: 36px; min-width: 36px; margin: -9px 0; justify-content: center; vertical-align: middle; }
 }
-
-/* Running P/L: the guide shows only while its pop-up does. A sideways drag moves along the line;
-   up and down still scrolls the page. */
-.chart-box[tabindex] { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-.chart-box:focus-visible { outline: 1px solid var(--blue-ink); }
-.chart-hover { display: none; }
-.chart-box[aria-describedby] .chart-hover { display: inline; }
-.chart-guide { stroke: var(--ink2); stroke-dasharray: 3 3; }
-.chart-cursor { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
