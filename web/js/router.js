@@ -1,4 +1,4 @@
-export const ROUTES = ['dashboard', 'calendar', 'trades', 'fees', 'sheet', 'settings'];
+export const ROUTES = ['dashboard', 'calendar', 'trades', 'fees', 'sheet', 'fortune', 'settings'];
 
 // Where a saved, cancelled or deleted edit goes back to: the exact Sheet, Calendar or
 // Dashboard hash it was opened from, otherwise `fallback` (its own list page).

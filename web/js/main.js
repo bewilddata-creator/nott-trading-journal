@@ -4,7 +4,9 @@ import { createStore } from './store.js';
 import { createSync } from './sync.js';
 import { createSession } from './session.js';
 import { parseRoute, returnRoute, normalizeHash } from './router.js';
-import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
+import { renderShell, setActiveNav, setStatus, accountInfo } from './ui/shell.js';
+import { card } from './ui/kit.js';
+import { el, button } from './ui/dom.js';
 import { renderLogin } from './views/login.js';
 import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
 import { renderFees, leaveFees, feesRejected } from './views/fees.js';
@@ -19,7 +21,7 @@ import { hideTip } from './ui/tip.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
 import { onLayoutChange } from './ui/layout.js';
-import { visitKey, shouldAnimate } from './ui/motion.js';
+import { visitKey, shouldAnimate, watchCards } from './ui/motion.js';
 
 const root = document.getElementById('app');
 const session = createSession();
@@ -31,6 +33,7 @@ const PAGES = {
   trades: { title: 'Trade logging' },
   fees: { title: 'Fee logging' },
   sheet: { title: 'Sheet' },
+  fortune: { title: 'Good fortune' },
   settings: { title: 'Settings' },
 };
 
@@ -196,16 +199,29 @@ function renderRoute() {
   const { page, id } = parseRoute(shownHash());
   if (page !== renderedPage) clearPendingFocus();
   renderedPage = page;
-  setActiveNav(page);
+  setActiveNav(page, id);
   if (page !== 'trades' || data == null) leaveTrades();
   if (page !== 'fees' || data == null) leaveFees();
   if (page !== 'dashboard') closeDashExtras();
+  // Good fortune needs no data. A placeholder until the charm page is built.
+  if (page === 'fortune') {
+    const key = visitKey(shownHash(), dashState);
+    const fresh = shouldAnimate(lastVisit, key);
+    lastVisit = key;
+    const soon = card({ title: PAGES.fortune.title });
+    soon.append(el('p', { className: 'sub' }, 'Good fortune — coming soon'));
+    main.replaceChildren(soon);
+    watchCards(main, fresh);
+    return;
+  }
   if (data == null) {
     const tile = document.createElement('section');
     tile.className = 'tile';
     const h = document.createElement('h2');
     h.textContent = PAGES[page].title;
     tile.append(h, loadLine());
+    // Sign out stays reachable even when nothing could be loaded.
+    if (page === 'settings') tile.append(button('Sign out', '', () => accountInfo().onSignOut()));
     main.replaceChildren(tile);
     return;
   }

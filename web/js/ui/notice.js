@@ -1,4 +1,4 @@
-// One notice line under the header, for problems only. Created on first use, reused after.
+// One notice, floating near the bottom (app.css), for problems only. Created on first use, reused after.
 import { button } from './dom.js';
 
 // Global notice copy, shared by main.js and the views.

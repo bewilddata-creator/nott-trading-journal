@@ -233,10 +233,10 @@ input[inputmode] { font-weight: 700; text-align: right; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- frame ---------- */
-#app { max-width: 1180px; margin: 0 auto; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; max-width: 1180px; margin: 0 auto; padding: 14px max(20px, env(safe-area-inset-right, 0px)) max(72px, var(--safe-b)) max(20px, env(safe-area-inset-left, 0px)); }
 
-/* The header stays in view while the page scrolls (Nott, 30 Dec 2026). It reaches over #app's own
-   top and side padding (--pad-*), so nothing shows above or beside it; it sits where it did. */
+/* Header: brand, status, pages and "+ Log trade". It stays in view while the page scrolls
+   (Nott, 30 Dec 2026). The coin link, page title and gear are the phone's (see the end). */
 .topbar {
   position: sticky;
   top: 0;
@@ -244,10 +244,9 @@ input[inputmode] { font-weight: 700; text-align: right; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
-  margin: calc(-1 * var(--pad-top)) calc(-1 * var(--pad-right)) 12px calc(-1 * var(--pad-left));
-  padding: var(--pad-top) var(--pad-right) 10px var(--pad-left);
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  gap: 10px 12px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) max(20px, calc((100vw - 1180px) / 2)) 12px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
   backdrop-filter: saturate(1.6) blur(18px);
   -webkit-backdrop-filter: saturate(1.6) blur(18px);
   border-bottom: 1px solid transparent;
@@ -256,32 +255,40 @@ input[inputmode] { font-weight: 700; text-align: right; }
 .topbar.stuck { border-bottom-color: var(--hair); box-shadow: 0 8px 24px -18px rgba(24,32,52,.35); }
 /* Keeps a focused or scrolled-to control out from under the header. */
 html { scroll-padding-top: 90px; }
-@media (max-width: 900px) { html { scroll-padding-top: 120px; } } /* two header rows */
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); text-decoration: none; }
+.coin { flex: none; width: 30px; height: 30px; margin: 0; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #FFF1B8, #F2C14E 48%, #C9922A); box-shadow: inset 0 0 0 2px rgba(255,255,255,.55), inset 0 0 0 3px rgba(176,126,30,.5), 0 3px 8px -2px rgba(176,126,30,.6); display: grid; place-items: center; color: #8A5E0C; font-size: 15px; font-weight: 800; text-decoration: none; }
+.coin-link, .page-title, .gear { display: none; }
 .dev-badge { font-size: 11px; font-weight: 800; line-height: 16px; color: var(--orange-ink); background: var(--orange-tint); padding: 2px 8px; border-radius: 999px; }
-
-.nav { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
-.nav a, .settings-link { padding: 8px 14px; border-radius: 999px; font-weight: 600; color: var(--ink2); text-decoration: none; white-space: nowrap; transition: background .15s, color .15s; }
-.nav a:hover, .settings-link:hover { background: rgba(24,32,52,.06); color: var(--ink); }
-.nav a[aria-current="page"], .settings-link[aria-current="page"] { background: var(--ink); color: #fff; font-weight: 700; }
-
-.account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
-.status, .email { font-size: 12px; font-weight: 600; color: var(--ink3); }
-.email { overflow-wrap: anywhere; }
-.status[data-state="pending"] { color: var(--red-ink); }
-
-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.status { min-width: 76px; max-width: 112px; padding: 4px 10px; border-radius: 14px; line-height: 16px; background: rgba(24,32,52,.06); font-size: 12px; font-weight: 600; color: var(--ink2); text-align: center; }
+.status[data-state="pending"] { background: var(--red-tint); color: var(--red-ink); }
+.nav { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
+.nav a { padding: 8px 14px; border-radius: 999px; font-weight: 600; color: var(--ink2); text-decoration: none; white-space: nowrap; transition: background .15s, color .15s; }
+.nav a:hover { background: rgba(24,32,52,.06); color: var(--ink); }
+.nav a[aria-current="page"] { background: var(--ink); color: #fff; font-weight: 700; }
+.nav a:focus-visible { outline-offset: -3px; }
+.log-trade { margin-left: auto; }
+/* Too narrow for one row: the pages take a second row, "+ Log trade" stays at the top right. */
+@media (max-width: 1239.98px) {
+  html { scroll-padding-top: 130px; }
+  .nav { order: 1; flex-basis: 100%; }
+}
 
 /* The page tiles (same surface as .card, without the rise). */
 .tile { background: var(--card); border: 1px solid var(--hair); border-radius: var(--r); box-shadow: var(--shadow); padding: 16px; }
 
-.login { max-width: 420px; margin: 12vh auto 0; }
-.gsi-slot { min-height: 44px; }
+/* Sign-in: a light card with the coin. */
+.login { display: flex; flex-direction: column; align-items: center; gap: 12px; width: calc(100% - 32px); max-width: 420px; margin: 12vh auto 0; padding: 32px 24px; text-align: center; }
+.login h2 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
+.login p { margin: 0; }
+.login .coin { width: 64px; height: 64px; font-size: 32px; }
+.gsi-slot { min-height: 44px; display: flex; justify-content: center; }
 
-/* Notice line under the header (problems only). */
-.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: -4px 0 12px; padding: 10px 16px; border: 1px solid var(--orange); border-radius: 16px; background: var(--card); box-shadow: var(--shadow); }
+/* Notice: a floating pill near the bottom (problems and new versions only). */
+.notice { position: fixed; z-index: 30; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; width: max-content; max-width: min(640px, calc(100vw - 32px)); padding: 12px 20px; border: 1px solid var(--orange); border-radius: 999px; background: var(--card); box-shadow: 0 18px 40px -18px rgba(24,32,52,.45); font-weight: 600; animation: notice-in .35s var(--spring); }
 .notice[hidden] { display: none; }
-.notice .dismiss { color: var(--ink2); margin-left: auto; }
+.notice .dismiss { color: var(--ink2); }
+@keyframes notice-in { from { opacity: 0; transform: translate(-50%, 30px); } }
 
 /* Trade logging page: form left, side panel right; stacks below 900px. */
 .trades-page, .fees-page {
@@ -391,10 +398,6 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
   .size-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .size-row .size-label { grid-column: 1 / -1; }
   .size-row .field-error { grid-column: 1 / -1; }
-}
-
-@media (max-width: 480px) {
-  #app { padding: 12px; }
 }
 
 /* Sheet page */
@@ -698,35 +701,20 @@ dialog.choice::backdrop { background: rgba(24,32,52,.38); }
 dialog.choice p { margin: 0 0 16px; }
 .choice-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
-/* viewport-fit=cover (index.html): keep clear of the notch and the home indicator. All insets are
-   0 on screens without them, so nothing changes there. */
-#app {
-  --pad-top: calc(14px + env(safe-area-inset-top, 0px));
-  --pad-right: max(20px, env(safe-area-inset-right, 0px));
-  --pad-left: max(20px, env(safe-area-inset-left, 0px));
-  padding-top: var(--pad-top);
-  padding-right: var(--pad-right);
-  padding-bottom: max(40px, var(--safe-b));
-  padding-left: var(--pad-left);
-}
+/* viewport-fit=cover (index.html): the sticky Save bars keep clear of the home indicator. */
 .trade-form .form-actions, .settings-bar { padding-bottom: calc(12px + var(--safe-b)); }
 
 /* ---------- phone (under 700px, the same line as ui/layout.js) ----------
-   A floating bottom bar with a raised + for a new trade, and a gear menu in the header, in place
-   of the top links and account controls. */
-.tabbar, .gear, .account-menu { display: none; }
+   A top bar with the coin, the page title and the gear, and a floating bottom bar with a raised +
+   for a new trade, in place of the laptop header. */
+.tabbar { display: none; }
 @media (max-width: 699.98px) {
   :root { --r: 24px; --tabbar-h: calc(76px + var(--safe-b)); } /* the bar and the gap under it */
   body { font-size: 16px; line-height: 1.4; }
   /* Keeps a focused field or a scrolled-to row out from under the bar. */
   html { scroll-padding-bottom: calc(var(--tabbar-h) + 24px); }
   html { scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px)); }
-  #app {
-    --pad-top: calc(10px + env(safe-area-inset-top, 0px));
-    --pad-right: 16px;
-    --pad-left: 16px;
-    padding-bottom: calc(var(--tabbar-h) + 36px);
-  }
+  main { padding: 6px max(16px, env(safe-area-inset-right, 0px)) calc(var(--tabbar-h) + 36px) max(16px, env(safe-area-inset-left, 0px)); }
 
   .wash i { width: 120%; height: auto; aspect-ratio: 1; filter: blur(70px); opacity: .2; animation-duration: 24s; }
   .wash i:nth-child(1) { left: -50%; top: -30%; }
@@ -754,6 +742,8 @@ dialog.choice p { margin: 0 0 16px; }
   .three { gap: 8px; }
   .three > div { padding: 12px; }
   #toast { bottom: calc(var(--tabbar-h) + 24px); }
+  /* Above the tab bar, and clear of the sticky Save bars. */
+  .notice { bottom: calc(var(--tabbar-h) + 82px); border-radius: 22px; }
   /* 16px text stops iPhone Safari zooming in on a focused box. */
   :where(input, select, textarea), .inp, input:focus, select:focus, textarea:focus { font-size: 16px; }
 
@@ -762,26 +752,28 @@ dialog.choice p { margin: 0 0 16px; }
   .cal-nav { min-width: 36px; }
   .sheet-table .fold { min-width: 36px; min-height: 36px; margin: 0 0 0 -8px; }
 
-  .topbar { column-gap: 8px; }
-  .nav, .account > .email, .account > .settings-link, .account > button { display: none; }
-  .account { flex: 1 1 0; justify-content: flex-end; text-align: right; }
-  .gear { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(24,32,52,.06); color: var(--ink2); }
-  .gear[data-active="true"] { background: var(--ink); color: #fff; }
-  .gear .icon { width: 22px; height: 22px; }
-  .account-menu {
-    position: absolute; top: calc(100% - 2px); right: var(--pad-right); z-index: 20;
-    display: grid; gap: 4px; min-width: 200px; max-width: 100%; padding: 8px;
-    background: var(--card); border: 1px solid var(--hair); border-radius: 18px;
-    box-shadow: 0 18px 40px -18px rgba(24,32,52,.45);
+  /* Top bar: coin, title with the save state under it, gear. */
+  .topbar {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto auto;
+    align-content: center; gap: 0 10px;
+    height: calc(56px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+    background: color-mix(in srgb, var(--bg) 80%, transparent);
   }
-  .account-menu[hidden] { display: none; }
-  .menu-email { padding: 4px 10px; font-size: 12px; color: var(--ink3); overflow-wrap: anywhere; }
-  .menu-item {
-    display: flex; align-items: center; min-height: 44px; padding: 0 10px;
-    font-size: 15px; font-weight: 600; text-align: left;
-    color: var(--ink); text-decoration: none; background: none; border: 0; border-radius: 12px; box-shadow: none;
-  }
-  .menu-item[aria-current="page"] { color: #fff; background: var(--ink); }
+  .topbar.stuck { border-bottom-color: transparent; box-shadow: none; }
+  .brand, .nav, .log-trade { display: none; }
+  .coin-link { display: grid; grid-area: 1 / 1 / 3 / 2; align-self: center; width: 34px; height: 34px; font-size: 16px; transition: transform .3s var(--spring); }
+  .coin-link:active { transform: scale(.85) rotate(-20deg); }
+  .page-title { display: block; grid-area: 1 / 2; font-size: 22px; line-height: 26px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status { grid-area: 2 / 2; justify-self: start; min-width: 0; max-width: none; padding: 0; background: none; line-height: 16px; text-align: left; white-space: nowrap; }
+  .status[data-state="saved"] { display: none; }
+  .topbar:has(.status[data-state="saved"]) .page-title { grid-row: 1 / 3; align-self: center; }
+  .status[data-state="pending"] { background: none; }
+  .status button.link { min-width: 0; min-height: 0; font-size: inherit; line-height: inherit; }
+  .dev-badge { grid-area: 1 / 3 / 3 / 4; align-self: center; }
+  .icon.gear { display: grid; grid-area: 1 / 4 / 3 / 5; align-self: center; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--ink2); background: rgba(24,32,52,.06); }
+  .gear[aria-current="page"] { background: var(--ink); color: #fff; }
+  .gear .i { width: 22px; height: 22px; }
 
   .tabbar {
     position: fixed; left: 12px; right: 12px; bottom: calc(10px + var(--safe-b)); z-index: 10;
@@ -800,9 +792,9 @@ dialog.choice p { margin: 0 0 16px; }
     transition: color .2s;
   }
   .tab[aria-current="page"] { color: var(--ink); font-weight: 800; }
-  .icon { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-  .tab .icon { width: 22px; height: 22px; transition: transform .35s var(--spring); }
-  .tab[aria-current="page"] > .icon { transform: translateY(-2px) scale(1.14); }
+  .i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .tab .i { width: 22px; height: 22px; transition: transform .35s var(--spring); }
+  .tab[aria-current="page"] > .i { transform: translateY(-2px) scale(1.14); }
   /* The + is the whole of its tab; its name is kept for screen readers. */
   .tab-plus .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tab-circle {

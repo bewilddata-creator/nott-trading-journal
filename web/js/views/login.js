@@ -23,7 +23,9 @@ export function renderLogin(root, { clientId, onIdToken, message = null, onSignO
   tile.className = 'tile login';
   const h = document.createElement('h2');
   h.textContent = 'Trading Journal';
-  tile.append(h);
+  const coin = line('coin', '$');
+  coin.setAttribute('aria-hidden', 'true');
+  tile.append(coin, h);
 
   if (message === 'not_allowed') {
     tile.append(line('error', 'This account does not have access'));
@@ -56,7 +58,7 @@ export function renderLogin(root, { clientId, onIdToken, message = null, onSignO
         gis.initialize({ client_id: clientId, callback: (res) => currentHandler(res.credential) });
         initialized = true;
       }
-      gis.renderButton(slot, { theme: 'filled_black', size: 'large', text: 'signin_with' });
+      gis.renderButton(slot, { theme: 'outline', size: 'large', text: 'signin_with' });
     });
   }
   root.replaceChildren(tile);

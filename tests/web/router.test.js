@@ -2,8 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRoute, ROUTES, returnRoute, normalizeHash } from '../../web/js/router.js';
 
-test('ROUTES lists the five nav pages in order, then settings', () => {
-  assert.deepEqual(ROUTES, ['dashboard', 'calendar', 'trades', 'fees', 'sheet', 'settings']);
+test('ROUTES lists the nav pages in order', () => {
+  assert.deepEqual(ROUTES, ['dashboard', 'calendar', 'trades', 'fees', 'sheet', 'fortune', 'settings']);
+});
+
+test('the Good fortune page has a route', () => {
+  assert.equal(parseRoute('#/fortune').page, 'fortune');
+  assert.equal(normalizeHash('#fortune'), '#/fortune');
 });
 
 test('#/settings parses to the settings page', () => {

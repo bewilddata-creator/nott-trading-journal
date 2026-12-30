@@ -14,6 +14,8 @@ export const NAV = [
   { page: 'trades', label: 'Trade logging' },
   { page: 'fees', label: 'Fee logging' },
   { page: 'sheet', label: 'Sheet' },
+  { page: 'fortune', label: 'Good fortune' },
+  { page: 'settings', label: 'Settings' },
 ];
 
 // The phone's bottom bar; the + in the middle is the new-trade form.
@@ -24,6 +26,23 @@ export const TABS = [
   { page: 'fees', label: 'Fee', icon: 'fee' },
   { page: 'sheet', label: 'Sheet', icon: 'sheet' },
 ];
+
+// The phone top bar's titles.
+export const PAGE_TITLES = {
+  dashboard: 'Dashboard',
+  calendar: 'Calendar',
+  trades: 'Log trade',
+  fees: 'Fees',
+  sheet: 'Sheet',
+  fortune: 'Good fortune',
+  settings: 'Settings',
+};
+
+export function pageTitle(page, id) {
+  if (id && page === 'trades') return 'Edit trade';
+  if (id && page === 'fees') return 'Edit fee';
+  return PAGE_TITLES[page];
+}
 
 // Stroke icons on a 24×24 grid.
 const rect = (x, y, width, height, rx) => ['rect', { x, y, width, height, rx }];
@@ -40,6 +59,10 @@ const ICONS = {
 
 let els = null;
 let retryHandler = () => {};
+let account = { email: '', onSignOut: () => {} };
+
+// Who is signed in and how to sign out, for the Settings page.
+export const accountInfo = () => account;
 
 function el(tag, props = {}, text) {
   const node = document.createElement(tag);
@@ -54,7 +77,7 @@ function icon(name) {
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
     return node;
   };
-  const root = svg('svg', { viewBox: '0 0 24 24', class: `icon icon-${name}`, 'aria-hidden': 'true', focusable: 'false' });
+  const root = svg('svg', { viewBox: '0 0 24 24', class: `i icon-${name}`, 'aria-hidden': 'true', focusable: 'false' });
   root.append(...ICONS[name].map(([tag, attrs]) => svg(tag, attrs)));
   return root;
 }
@@ -79,96 +102,67 @@ function tabBar() {
   return { bar, links };
 }
 
-function setMenu(open) {
-  els.menu.hidden = !open;
-  els.gear.setAttribute('aria-expanded', String(open));
+// Once per page: the header sticks to the top; a line under it once the page has scrolled.
+let scrollWatched = false;
+function watchScroll() {
+  if (scrollWatched) return;
+  scrollWatched = true;
+  globalThis.window?.addEventListener('scroll', () => els.header.classList.toggle('stuck', window.scrollY > 4), { passive: true });
 }
 
-// Once per page: the menu closes on a tap outside it, on Escape and on Back/Forward.
-let menuWatched = false;
-function watchMenu() {
-  if (menuWatched) return;
-  menuWatched = true;
-  // pointerdown: iPhone Safari sends no click to the document for taps on plain content.
-  document.addEventListener('pointerdown', (e) => {
-    if (!els.menu.hidden && !els.menu.contains(e.target) && !els.gear.contains(e.target)) setMenu(false);
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || els.menu.hidden) return;
-    setMenu(false);
-    els.gear.focus();
-  });
-  globalThis.window?.addEventListener('hashchange', () => setMenu(false));
-  // The header sticks to the top; a line under it once the page has scrolled.
-  globalThis.window?.addEventListener('scroll', () => els.header.classList.toggle('stuck', window.scrollY > 0), { passive: true });
-}
-
-// The phone's gear button and the small menu under it (email, Settings, Sign out).
-function accountMenu(email, onSignOut) {
-  const gear = el('button', { type: 'button', className: 'gear' });
-  gear.setAttribute('aria-label', 'Settings and account');
-  gear.setAttribute('aria-expanded', 'false');
-  gear.append(icon('gear'));
-  const menu = el('div', { className: 'account-menu', hidden: true });
-  const settings = el('a', { href: '#/settings', className: 'menu-item' }, 'Settings');
-  settings.onclick = () => setMenu(false);
-  const signOut = el('button', { type: 'button', className: 'menu-item' }, 'Sign out');
-  signOut.onclick = () => {
-    setMenu(false);
-    onSignOut();
-  };
-  menu.append(el('span', { className: 'menu-email' }, email), settings, signOut);
-  gear.onclick = () => setMenu(menu.hidden);
-  return { gear, menu, settings };
-}
+const coin = () => {
+  const node = el('span', { className: 'coin' }, '$');
+  node.setAttribute('aria-hidden', 'true');
+  return node;
+};
 
 // Builds the shell into root and returns the <main> element for page content.
+// One header serves both layouts; the stylesheet shows the laptop's parts or the phone's.
 // dev: the app talks to the dev backend, so a DEV badge sits next to the app name.
 export function renderShell(root, { email, onSignOut, onRetry, dev = false }) {
   retryHandler = onRetry;
+  account = { email: email || '', onSignOut };
   root.replaceChildren();
+  const links = {};
+  for (const { page } of NAV) links[page] = [];
+  const pageLink = (page, props, text) => {
+    const link = el('a', { href: `#/${page}`, ...props }, text);
+    links[page].push(link);
+    return link;
+  };
 
   const header = el('header', { className: 'topbar' });
-  header.append(el('span', { className: 'dot' }), el('h1', {}, 'Trading Journal'));
-  header.firstChild.setAttribute('aria-hidden', 'true');
+  const brand = el('a', { href: '#/dashboard', className: 'brand' });
+  brand.append(coin(), el('span', {}, 'Trading Journal'));
+  const fortune = pageLink('fortune', { className: 'coin coin-link' }, '$'); // phone
+  fortune.setAttribute('aria-label', 'Good fortune');
+  const title = el('h1', { className: 'page-title' }); // phone
+  header.append(brand, fortune, title);
   if (dev) header.append(el('span', { className: 'dev-badge', title: 'Using the dev backend' }, 'DEV'));
-
-  const nav = el('nav', { className: 'nav' });
-  nav.setAttribute('aria-label', 'Pages');
-  const links = {};
-  for (const { page, label } of NAV) {
-    links[page] = [el('a', { href: `#/${page}` }, label)];
-    nav.append(...links[page]);
-  }
 
   const status = el('span', { className: 'status', id: 'status' });
   status.setAttribute('role', 'status');
-  const account = el('div', { className: 'account' });
-  // Settings sits with the account controls, not in the main nav, but is marked the same way.
-  const settingsLink = el('a', { href: '#/settings', className: 'settings-link' }, 'Settings');
-  account.append(
-    status,
-    el('span', { className: 'email' }, email || ''),
-    settingsLink,
-    Object.assign(el('button', { type: 'button' }, 'Sign out'), { onclick: onSignOut }),
-  );
+  const nav = el('nav', { className: 'nav' });
+  nav.setAttribute('aria-label', 'Pages');
+  for (const { page, label } of NAV) nav.append(pageLink(page, {}, label));
+  const log = el('a', { href: '#/trades', className: 'btn pri log-trade' }, '+ Log trade');
+  const gear = pageLink('settings', { className: 'icon gear' }); // phone
+  gear.setAttribute('aria-label', 'Settings');
+  gear.append(icon('gear'));
+  header.append(status, nav, log, gear);
 
-  // Phones hide the top nav and account controls in favour of the bottom bar and the gear.
-  const { gear, menu, settings } = accountMenu(email || '', onSignOut);
   const tabs = tabBar();
   for (const [page, link] of Object.entries(tabs.links)) links[page].push(link);
-  links.settings = [settingsLink, settings];
 
-  header.append(nav, account, gear, menu);
   const main = el('main', { id: 'page' });
   root.append(header, main, tabs.bar);
-  els = { header, links, status, main, gear, menu };
-  watchMenu();
+  els = { header, links, title, status, main };
+  watchScroll();
   setStatus({ state: 'saved', pending: 0 });
   return main;
 }
 
-export function setActiveNav(page) {
+export function setActiveNav(page, id = null) {
   if (!els) return;
   for (const [name, links] of Object.entries(els.links)) {
     for (const link of links) {
@@ -176,7 +170,7 @@ export function setActiveNav(page) {
       else link.removeAttribute('aria-current');
     }
   }
-  els.gear.dataset.active = String(page === 'settings');
+  els.title.textContent = pageTitle(page, id);
 }
 
 export function setStatus(status) {

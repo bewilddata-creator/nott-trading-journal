@@ -7,6 +7,7 @@ import { listGroups, moveTarget, validateRename, changedKeys, changedKey, pendin
 import { applyItems } from '../store.js';
 import { isActiveRow } from '../trades/model.js';
 import { showNotice } from '../ui/notice.js';
+import { accountInfo } from '../ui/shell.js';
 import { el, button } from '../ui/dom.js';
 
 const STORE_FAILED = 'This change could not be stored on this device. Try again.';
@@ -102,6 +103,8 @@ function render() {
     group('Markets', g.markets, { key: 'market', list: 'market' }),
     namesGroup(g.namesByMarket, g.markets),
     group('Strategies', g.strategies, { key: 'strategy', list: 'strategy' }),
+    // Temporary until the Account card: the header no longer has a Sign out.
+    focusKey(button('Sign out', 'sign-out', () => accountInfo().onSignOut()), 'sign-out'),
     saveBar(),
   );
   host.replaceChildren(tile);
