@@ -49,7 +49,7 @@ body {
 }
 .topbar.stuck { border-bottom-color: var(--outline); box-shadow: 0 6px 12px rgba(0, 0, 0, .3); }
 /* Keeps a focused or scrolled-to control out from under the header. */
-html { scroll-padding-top: 72px; }
+html { scroll-padding-top: 112px; } /* two header rows on narrower laptops */
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
 h1 { font: 600 15px/22px "Space Grotesk", sans-serif; text-transform: uppercase; margin: 0; }
 .dev-badge {
@@ -592,6 +592,7 @@ dialog.choice p { margin: 0 0 16px; }
   :root { --tabbar-h: calc(56px + env(safe-area-inset-bottom, 0px)); }
   /* Keeps a focused field or a scrolled-to row out from under the bar. */
   html { scroll-padding-bottom: calc(var(--tabbar-h) + 24px); }
+  html { scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px)); }
   #app {
     --pad-top: calc(12px + env(safe-area-inset-top, 0px));
     --pad-right: 12px;
