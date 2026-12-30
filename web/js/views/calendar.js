@@ -11,7 +11,7 @@ import { nameKey, typeLabel } from '../trades/model.js';
 import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
 import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
-import { attachTip, tipLine } from '../ui/tip.js';
+import { attachTip, tipLine, hoverCapable } from '../ui/tip.js';
 import { daySides, sideLine } from '../ui/tip-text.js';
 import { donutModel, donutRing } from './dashboard-cards.js';
 
@@ -131,8 +131,8 @@ function grid(data, ym, month, selected, today, go) {
   return g;
 }
 
-// The day's long / short lines, with the ring in the laptop pop-up only (not in the day panel,
-// Nott, 30 Dec 2026). A fees-only day has just the Fees line.
+// The day's long / short ring and lines. The day panel shows the ring on the phone only: the
+// laptop has it in the pop-up (Nott, 30 Dec 2026). A fees-only day has just the Fees line.
 function sidesBlock(d, withRing = true) {
   const box = el('div', { className: 'day-sides' });
   const ring = donutModel(d.long, d.short);
@@ -172,7 +172,7 @@ function dayPanel(data, date, today) {
     return tile;
   }
   if (p.trades.length) {
-    tile.append(sidesBlock(daySides(data, date), false));
+    tile.append(sidesBlock(daySides(data, date), !hoverCapable()));
     const ul = el('ul', { className: 'cal-list' });
     for (const t of p.trades) {
       const li = el('li');
