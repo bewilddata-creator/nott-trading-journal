@@ -44,19 +44,18 @@ const bold = (child) => {
 };
 
 function heroCard(ctx) {
-  const m = pnlCardModel(ctx.data, ctx.range, ctx.period, ctx.today);
+  const m = pnlCardModel(ctx.data, ctx.range, ctx.period);
   const c = card({ className: 'dash-hero' });
   const name = ctx.period === 'custom' ? customLabel(ctx.range, ctx.today) : PERIOD_NAMES[ctx.period];
   c.append(line('sub', 'Profit / loss · ', bold(name)));
-  const ytd = line('sub dash-ytd', 'After fees · Year to date ', bold(pnlSpan(m.ytd.text, m.ytd.sign)));
   if (m.empty) {
-    c.append(hint(m.empty), ytd, el('p', { className: 'dash-range' }, m.range));
+    c.append(hint(m.empty), el('p', { className: 'dash-range' }, m.range));
     return c;
   }
   const count = periodSummary(ctx.data, ctx.range.from, ctx.range.to).trades.length;
   const rest = `${plural(count, 'trade', 'trades')} · after fees`;
   const read = el('p', { className: 'read', 'aria-live': 'polite' }, rest);
-  c.append(countPnl(m.plCents, 'big'), read, ytd, el('p', { className: 'dash-range' }, `${m.range} · ${m.carry}`));
+  c.append(countPnl(m.plCents, 'big'), read, el('p', { className: 'dash-range' }, `${m.range} · ${m.carry}`));
   const points = periodRunning(ctx.data, ctx.range);
   if (points.length > 1) {
     c.append(heroChart(points, (q) => {

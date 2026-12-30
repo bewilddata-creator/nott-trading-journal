@@ -161,7 +161,6 @@ circle.donut-neg { stroke: var(--red); }
 }
 
 .dash-range { color: var(--ink2); font-size: 12px; }
-.dash-ytd b { font-weight: 800; }
 .dash-label { min-width: 0; overflow-wrap: anywhere; }
 .dash-count { color: var(--ink2); text-align: right; }
 .dash-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }

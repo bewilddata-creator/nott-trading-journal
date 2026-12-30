@@ -1,7 +1,7 @@
 // Dashboard cards: pure row builders (tested) and the CARDS list the view renders in order.
 // Reordering or removing a card means editing CARDS only.
-// Emotional rules: the default stays Today. Year-long P/L shows on the cards when This year or Custom
-// is chosen, and as the "Year to date" line on Profit / loss (30 Dec 2026). Win rate and streaks are
+// Emotional rules: the default stays Today. Year-long P/L shows on the cards only when This year or Custom
+// is chosen; the "Year to date" line on Profit / loss was removed (30 Dec 2026, it is in Review). Win rate and streaks are
 // Review only (on the laptop Review is always open); the only exception on the cards is the win-rate
 // sentence on Average win vs loss (29 Dec 2026).
 import { weekday, monthRange, periodRange } from '../analytics/periods.js';
@@ -55,9 +55,8 @@ function hasActivity(summary) {
   return summary.trades.length > 0 || summary.fees.length > 0;
 }
 
-export function pnlCardModel(data, range, period, today) {
+export function pnlCardModel(data, range, period) {
   const s = periodSummary(data, range.from, range.to);
-  const year = periodSummary(data, periodRange('year', today).from, today);
   return {
     empty: hasActivity(s) ? '' : emptyText(period),
     pl: signed(s.plCents),
@@ -65,7 +64,6 @@ export function pnlCardModel(data, range, period, today) {
     plCents: s.plCents,
     range: range.label,
     carry: `of which carry fees ${signed(s.carryCents)}`,
-    ytd: { text: signed(year.plCents), sign: signOf(year.plCents) },
   };
 }
 
@@ -847,16 +845,15 @@ export const CARDS = [
   {
     id: 'pnl',
     render(ctx) {
-      const m = pnlCardModel(ctx.data, ctx.range, ctx.period, ctx.today);
+      const m = pnlCardModel(ctx.data, ctx.range, ctx.period);
       const strip = !m.empty && ctx.period !== 'today' ? stripModel(ctx.data, ctx.range.from, ctx.range.to, ctx.today) : null;
       const side = strip ? `by ${strip.unit}` : undefined;
       const c = card('pnl', 'Profit / loss', { side, extra: 'w2' });
-      const ytd = sentence('sub dash-ytd', 'After fees · Year to date ', wrap('b', '', pnlSpan(m.ytd.text, m.ytd.sign)));
       if (m.empty) {
-        c.append(hint(m.empty), ytd, el('p', { className: 'dash-range' }, m.range));
+        c.append(hint(m.empty), el('p', { className: 'dash-range' }, m.range));
         return c;
       }
-      c.append(countPnl(m.plCents, 'big'), ytd, el('p', { className: 'dash-range' }, `${m.range} · ${m.carry}`));
+      c.append(countPnl(m.plCents, 'big'), el('p', { className: 'dash-range' }, `${m.range} · ${m.carry}`));
       if (strip) c.append(barStrip(strip, ctx));
       return c;
     },

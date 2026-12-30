@@ -30,7 +30,6 @@ test('P/L card: signed total, range label and carry line', () => {
   };
   assert.deepEqual(pnlCardModel(data, periodRange('today', TODAY), 'today', TODAY), {
     empty: '', pl: '+12.40', plSign: 'pos', plCents: 1240, range: '10 Dec 2026', carry: 'of which carry fees −3.20',
-    ytd: { text: '+12.70', sign: 'pos' },
   });
   const week = pnlCardModel(data, periodRange('week', TODAY), 'week', TODAY);
   assert.equal(week.pl, '+12.70');
@@ -418,22 +417,6 @@ test('monthlyBars: labels near the right edge of a long range end at their bar',
   const m = monthlyBars({ trades: [], fees: [] }, '2024-01-01', '2026-12-31', '2026-12-31');
   assert.equal(m.days[0].labelEnd, false);
   assert.equal(m.days[30].labelEnd, true);
-});
-
-test('P/L card: year to date is this year only, after fees, on every period', () => {
-  const data = {
-    trades: [
-      trade('now', { profit_loss: 10, date_sold: TODAY }),
-      trade('jan', { profit_loss: 5, date_sold: '2026-01-01' }),
-      trade('last', { profit_loss: 100, date_sold: '2025-12-31' }),
-      trade('future', { profit_loss: 1000, date_sold: '2026-12-11' }),
-    ],
-    fees: [fee('f', { amount: -2, date: '2026-03-01' })],
-  };
-  for (const period of ['today', 'week', 'month', 'year', 'custom']) {
-    const m = pnlCardModel(data, periodRange(period, TODAY, { from: '2025-01-01', to: '2025-01-31' }), period, TODAY);
-    assert.deepEqual(m.ytd, { text: '+13.00', sign: 'pos' }, period);
-  }
 });
 
 test('streakModel: longest runs and win rate over all trades', () => {
