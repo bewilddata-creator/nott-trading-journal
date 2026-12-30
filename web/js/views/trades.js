@@ -3,15 +3,19 @@
 // list-backed selects, so nothing the user is typing is ever rebuilt underneath them.
 import {
   emptyForm, rollToToday, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction, followOpenDate as followDates, linkedFeeCount,
+  positionName,
 } from '../trades/model.js';
 import { showNotice, clearNotice, NOTICE_COPY } from '../ui/notice.js';
 import { el } from '../ui/dom.js';
+import { watchCards } from '../ui/motion.js';
+import { burst } from '../ui/coins.js';
 import { renderTradesPanel } from './trades-panel.js';
-import { mountForm, refreshSelects, renderSizes } from './trade-form.js';
+import { mountForm, refreshSelects, renderSizes, draftNote } from './trade-form.js';
 
 const STORE_FAILED = 'This change could not be stored on this device. Try again.';
 const DRAFT_DELAY = 300;
 const SAVED_MS = 3000;
+const BURST_COINS = 26;
 
 let v = null; // the mounted view
 let flashNext = false; // show "Saved" on the next fresh render (after an edit is saved)
@@ -118,18 +122,36 @@ function fresh(root, ctx) {
     mode: 'form', root, id, ctx, key: draftKey(id), form, dirty: restored,
     awaitingOwn: !!id && hasQueued(ctx.store, id), rejectedConflict: false, conflictFor: null, noticeToken: null,
     container: el('div', { className: 'trades-page' }),
-    formHost: el('section', { className: 'tile trade-form' }),
-    panel: el('aside', { className: 'trades-panel' }),
+    formHost: el('section', { className: 'stack trade-form' }),
+    panel: el('aside', { className: 'stack trades-panel' }),
     changed, touch, renderErrors, enqueue, scheduleDraft, onSave, onCancel, onDelete,
   };
-  v.container.append(v.formHost, v.panel);
+  const cols = el('div', { className: 'cols' });
+  cols.append(v.formHost, v.panel);
+  v.container.append(pageHead(trade, ctx.today), cols);
   mountForm(v);
   renderPanel();
   root.replaceChildren(v.container);
+  watchCards(v.container, ctx.animate);
   if (flashNext) {
     flashNext = false;
     flashSaved();
   }
+}
+
+function pageHead(trade, today) {
+  const head = el('header', { className: 'hello' });
+  head.append(
+    el('h1', {}, trade ? 'Edit trade' : 'Trade logging'),
+    el('p', {}, trade ? positionName(trade, today) : 'Log a new trade, or pick an open position to close it.'));
+  return head;
+}
+
+// The form again (blank after a save or Cancel, or on a new day). Its cards are already seen,
+// so they show at once.
+function remountForm() {
+  mountForm(v);
+  watchCards(v.formHost, false);
 }
 
 function renderNotFound(root) {
@@ -149,7 +171,7 @@ function reloadFromStored() {
   dropDraft();
   if (v.noticeToken) clearNotice(v.noticeToken);
   v.noticeToken = null;
-  fresh(v.root, v.ctx);
+  fresh(v.root, { ...v.ctx, animate: false });
 }
 
 // Later data for the same route visit: panel and selects only, plus edit-conflict checks.
@@ -190,7 +212,7 @@ function update(ctx) {
   }
   // Back on a new trade after the trading day changed: default dates move to today.
   if (!id && rollToToday(v.form, ctx.today)) {
-    mountForm(v);
+    remountForm();
     if (v.dirty) scheduleDraft();
   }
   refreshSelects(v);
@@ -201,6 +223,8 @@ function renderPanel() {
   const f = v.form;
   const date = f.status === 'closed' && /^\d{4}-\d{2}-\d{2}$/.test(f.date_sold) ? f.date_sold : v.ctx.today;
   renderTradesPanel(v.panel, { data: v.ctx.data, today: v.ctx.today, date, navigate: v.ctx.navigate });
+  // A redraw of a visit already on screen: no motion. (The first draw is not on the page yet.)
+  if (v.panel.isConnected) watchCards(v.panel, false);
 }
 
 // Queue a write; false (with a notice) if the device could not store it.
@@ -217,6 +241,7 @@ function enqueue(action, payload) {
 
 function changed(key) {
   v.dirty = true;
+  v.draftEl.textContent = draftNote(v);
   if (key === 'date_opened' || key === 'date_sold') v.form.datesPicked = true;
   scheduleDraft();
   if (key === 'date_opened') followOpenDate();
@@ -273,14 +298,16 @@ function onSave() {
     return;
   }
   const f = v.form;
+  const from = v.saveButton.getBoundingClientRect(); // before the form is replaced
   if (!enqueue('trade.save', toPayload(f))) return;
   dropDraft();
   if (f.isNew) {
     v.form = emptyForm(v.ctx.today, { market: f.market, instrument: f.instrument, date_opened: f.date_opened, datesPicked: f.datesPicked });
     v.dirty = false;
-    mountForm(v);
+    remountForm();
     renderPanel();
     flashSaved();
+    burst(from, BURST_COINS);
   } else {
     const to = returnTo();
     flashNext = to === '#/trades';
@@ -296,7 +323,7 @@ function onCancel() {
   if (v.form.isNew) {
     v.form = emptyForm(v.ctx.today);
     v.dirty = false;
-    mountForm(v);
+    remountForm();
     renderPanel();
   } else {
     v.ctx.navigate(returnTo());

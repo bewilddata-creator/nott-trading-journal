@@ -232,10 +232,21 @@ export function instrumentBelongs(lists, instrument, market) {
 // 'SOL Short · opened 1 Dec'. The year is shown only when it is not today's year.
 export function positionName(trade, today) {
   const type = str(trade.type) === 'SHORT' ? 'Short' : str(trade.type) === 'LONG' ? 'Long' : str(trade.type);
+  return `${str(trade.instrument)} ${type} · opened ${openedDate(trade, today)}`;
+}
+
+function openedDate(trade, today) {
   const long = formatDateLong(trade.date_opened);
   const sameYear = str(trade.date_opened).slice(0, 4) === str(today).slice(0, 4);
-  const opened = sameYear ? long.replace(/ \d{4}$/, '') : long;
-  return `${str(trade.instrument)} ${type} · opened ${opened}`;
+  return sameYear ? long.replace(/ \d{4}$/, '') : long;
+}
+
+// Under a name in Trade logging's Open positions: '3,000.00 · opened 27 Dec · 3d'.
+export function positionFacts(trade, daysHeld, today) {
+  const size = parseNumber(trade.total_size);
+  const parts = finite(size) ? [formatNumber(size, 2)] : [];
+  parts.push(`opened ${openedDate(trade, today)}`, `${daysHeld}d`);
+  return parts.join(' · ');
 }
 
 // 'SOL Short · opened 1 Dec · 9 days'.

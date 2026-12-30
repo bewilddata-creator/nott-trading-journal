@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TRADE_RULES, emptyForm, fromTrade, validateTrade, toPayload, openPositions, closedOn,
-  sizeLabel, sizeSummary, listOptions, linkedFeeCount, findListValue, instrumentBelongs, openLabel, positionName, isActiveRow, editSyncAction, followOpenDate, rollToToday
+  sizeLabel, sizeSummary, listOptions, linkedFeeCount, findListValue, instrumentBelongs, openLabel, positionName, positionFacts, isActiveRow, editSyncAction, followOpenDate, rollToToday
 } from '../../web/js/trades/model.js';
 import { NOTICE_COPY } from '../../web/js/ui/notice.js';
 
@@ -388,4 +388,15 @@ test('emptyForm carries datesPicked from the kept form, and toPayload never send
   const kept = emptyForm('2026-12-30', { date_opened: '2026-12-01', datesPicked: true });
   assert.equal(kept.datesPicked, true);
   assert.equal('datesPicked' in toPayload(kept), false);
+});
+
+test('positionFacts: size, open date and days held on one line', () => {
+  const t = { total_size: 3000, date_opened: '2026-12-27' };
+  assert.equal(positionFacts(t, 3, '2026-12-30'), '3,000.00 · opened 27 Dec · 3d');
+  assert.equal(positionFacts({ total_size: 1000.5, date_opened: '2025-12-29' }, 366, '2026-12-30'), '1,000.50 · opened 29 Dec 2025 · 366d');
+});
+
+test('positionFacts leaves out a size that is not there', () => {
+  assert.equal(positionFacts({ total_size: '', date_opened: '2026-12-30' }, 1, '2026-12-30'), 'opened 30 Dec · 1d');
+  assert.equal(positionFacts({ date_opened: '2026-12-30' }, 1, '2026-12-30'), 'opened 30 Dec · 1d');
 });

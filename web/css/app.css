@@ -290,21 +290,13 @@ html { scroll-padding-top: 90px; }
 .notice .dismiss { color: var(--ink2); }
 @keyframes notice-in { from { opacity: 0; transform: translate(-50%, 30px); } }
 
-/* Trade logging page: form left, side panel right; stacks below 900px. */
-.trades-page, .fees-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 12px;
-  align-items: start;
-}
-.trades-panel, .fees-panel { display: grid; gap: 12px; }
+.fees-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
+.fees-panel { display: grid; gap: 12px; }
 @media (max-width: 900px) {
-  .trades-page, .fees-page { grid-template-columns: minmax(0, 1fr); }
+  .fees-page { grid-template-columns: minmax(0, 1fr); }
 }
 
-.trade-form .form-title, .fee-form .form-title { color: var(--ink); }
-.form-section { padding: 12px 0; border-top: 1px solid var(--hair2); }
-.form-section:first-of-type { border-top: 0; padding-top: 0; }
+.fee-form .form-title { color: var(--ink); }
 .field { display: grid; gap: 4px; margin-bottom: 12px; min-width: 0; }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
 .field > label, .field > .label { font: 600 11px/16px var(--font); color: var(--ink2); }
@@ -312,75 +304,20 @@ html { scroll-padding-top: 90px; }
 .field-error { margin: 0; color: var(--red-ink); font-size: 12px; }
 .field-error:empty { display: none; }
 
-.with-add { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
-.with-add > select { flex: 1 1 160px; width: auto; }
-.add-control { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.add-box { display: flex; gap: 6px; flex: 1 1 200px; }
-.add-box[hidden] { display: none; }
-
 button.small { padding: 4px 8px; font-size: 11px; }
 button.danger { color: var(--red-ink); }
 
-.toggle-group { display: flex; flex-wrap: wrap; gap: 6px; }
-.toggle { min-height: 40px; padding: 0 18px; border-color: transparent; background: var(--soft); color: var(--ink2); }
-.toggle[aria-pressed="true"] { background: var(--ink); color: #fff; }
-.grade { display: inline-flex; align-items: center; gap: 6px; }
-.grade .swatch { width: 10px; height: 10px; border-radius: 50%; }
-.grade-green .swatch { background: var(--green); }
-.grade-yellow .swatch { background: var(--orange); }
-.grade-red .swatch { background: var(--red); }
-.toggle.grade-green[aria-pressed="true"] { background: var(--green-ink); color: #fff; }
-.toggle.grade-yellow[aria-pressed="true"] { background: var(--orange-ink); color: #fff; }
-.toggle.grade-red[aria-pressed="true"] { background: var(--red-ink); color: #fff; }
-.toggle.grade[aria-pressed="true"] .swatch { background: #fff; }
-
-.size-rows { display: grid; gap: 8px; margin-bottom: 8px; }
-.size-row {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 150px) minmax(0, 1fr) auto;
-  gap: 4px 8px;
-  align-items: center;
-}
-.size-row .field-error { grid-column: 2 / -1; }
-.size-label { font: 600 11px/16px var(--font); color: var(--ink2); }
-.size-summary { margin: 8px 0 0; }
-.closed-only[hidden] { display: none; }
-/* Numbers (29 Dec 2026): Entry | Exit on one row; Total coin, Profit/loss, Date sold each in the left column. */
-.numbers-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
-.numbers-grid > * { grid-column: 1; }
-.numbers-grid > .field:nth-child(2) { grid-column: 2; }
-.numbers-grid > .hint { grid-column: 1 / -1; }
-@media (max-width: 480px) {
-  .numbers-grid { grid-template-columns: minmax(0, 1fr); }
-  .numbers-grid > .field:nth-child(2) { grid-column: 1; }
-}
-/* Profit/loss box takes the P/L colours while typing; Long pressed is blue, Short orange. */
+/* Profit/loss box takes the P/L colours while typing. */
 input[data-sign="pos"] { color: var(--green-ink); border-color: var(--green); background-color: var(--green-tint); }
 input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); background-color: var(--red-tint); }
-.toggle.type-long[aria-pressed="true"] { background: var(--blue-tint); color: var(--blue-ink); border-color: var(--blue); }
-.toggle.type-short[aria-pressed="true"] { background: var(--orange-tint); color: var(--orange-ink); border-color: var(--orange); }
-.optional { margin-left: 8px; font: 400 11px/16px var(--font); letter-spacing: 0; text-transform: none; color: var(--ink2); }
 
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 12px; border-top: 1px solid var(--hair2); }
-/* The trade form's Save bar stays in view while the long form scrolls (29 Dec 2026). */
-.trade-form .form-actions {
-  position: sticky; bottom: 0; z-index: 2;
-  margin: 0 -16px; padding: 12px 16px;
-  background: color-mix(in srgb, #fff 90%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 -10px 24px -18px rgba(24,32,52,.4);
-  border-radius: 0 0 var(--r) var(--r);
-}
 .saved { font: 600 12px/16px var(--font); color: var(--blue-ink); }
 /* Warnings that need attention (Nott's request, 10 Dec 2026): red text, no other effect. */
 .alert-text { color: var(--red-ink); }
 .form-alert { margin: 8px 0 0; font-size: 13px; }
 .form-alert:empty { display: none; }
 
-.panel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.panel-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-.panel-text { min-width: 0; overflow-wrap: anywhere; }
 .pnl-pos { color: var(--green-ink); }
 .pnl-neg { color: var(--red-ink); }
 
@@ -393,12 +330,6 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
 .fee-meta { color: var(--ink2); font-size: 12px; overflow-wrap: anywhere; }
 .fee-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .fee-list a { justify-self: start; font-size: 12px; color: var(--blue-ink); }
-
-@media (max-width: 480px) {
-  .size-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .size-row .size-label { grid-column: 1 / -1; }
-  .size-row .field-error { grid-column: 1 / -1; }
-}
 
 /* Sheet page */
 .sheet-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
@@ -499,7 +430,7 @@ dialog.choice p { margin: 0 0 16px; }
 .choice-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
 /* viewport-fit=cover (index.html): the sticky Save bars keep clear of the home indicator. */
-.trade-form .form-actions, .settings-bar { padding-bottom: calc(12px + var(--safe-b)); }
+.settings-bar { padding-bottom: calc(12px + var(--safe-b)); }
 
 /* ---------- phone (under 700px, the same line as ui/layout.js) ----------
    A top bar with the coin, the page title and the gear, and a floating bottom bar with a raised +
@@ -605,7 +536,7 @@ dialog.choice p { margin: 0 0 16px; }
   .tab-plus[aria-current="page"] .tab-circle { transform: rotate(90deg); }
 
   /* The sticky Save bars sit just above the floating bar and its raised +. */
-  .trade-form .form-actions, .settings-bar { bottom: calc(var(--tabbar-h) + 8px); padding-bottom: 12px; }
+  .settings-bar { bottom: calc(var(--tabbar-h) + 8px); padding-bottom: 12px; }
 }
 
 /* Sheet: the held-days marker after a name. */

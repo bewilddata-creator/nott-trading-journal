@@ -76,3 +76,74 @@
 }
 @keyframes fromRight { from { opacity: 0; transform: translateX(40px); } }
 @keyframes fromLeft { from { opacity: 0; transform: translateX(-40px); } }
+
+/* ---------- Trade logging ---------- */
+.trades-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.trades-page .field { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.trades-page .field > label, .trades-page .field > .label { font-size: 13px; line-height: 18px; }
+.trades-page input[inputmode] { text-align: left; }
+.trade-form .g2, .trade-form .g3 { display: grid; gap: 14px; align-items: start; }
+.trade-form .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.trade-form .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Exit, Profit/loss and Date sold go while the trade is still open. */
+.trade-form .closed-only[hidden] { display: none; }
+.trade-form .g2:not(:has(> :not([hidden]))) { display: none; }
+.grade-field > .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* "+ Add" beside its list; the box for the new value takes a line of its own. */
+.with-add { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.with-add > select { flex: 1 1 90px; width: auto; }
+.add-control { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.add-control:has(.add-box:not([hidden])) { flex: 1 1 100%; }
+.add-box { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; }
+.add-box[hidden] { display: none; }
+
+/* The pressed choice: Long blue, Short orange, grades as their pills. */
+.trade-form .seg { max-width: 100%; }
+.seg button.pick-LONG[aria-pressed="true"] { color: var(--blue-ink); }
+.seg button.pick-SHORT[aria-pressed="true"] { color: var(--orange-ink); }
+.seg button.pick-green[aria-pressed="true"] { color: var(--green-ink); }
+.seg button.pick-yellow[aria-pressed="true"] { color: var(--orange-ink); }
+.seg button.pick-red[aria-pressed="true"] { color: var(--red-ink); }
+.seg:has(.pick-LONG[aria-pressed="true"]) .thumb { background: var(--blue-tint); }
+.seg:has(.pick-SHORT[aria-pressed="true"]) .thumb, .seg:has(.pick-yellow[aria-pressed="true"]) .thumb { background: var(--orange-tint); }
+.seg:has(.pick-green[aria-pressed="true"]) .thumb { background: var(--green-tint); }
+.seg:has(.pick-red[aria-pressed="true"]) .thumb { background: var(--red-tint); }
+
+.card h2 small.size-summary { font-weight: 700; color: var(--ink2); }
+.size-rows { display: grid; gap: 10px; }
+.size-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr) 82px; gap: 4px 10px; align-items: center; }
+.size-row .field-error { grid-column: 2 / -1; }
+.size-label { font-weight: 600; }
+.add-size { align-self: flex-start; }
+
+.savewrap { position: sticky; bottom: 14px; z-index: 5; display: flex; flex-direction: column; gap: 8px; }
+.savebar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px 10px 18px; border-radius: 32px; background: color-mix(in srgb, #fff 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--hair); box-shadow: 0 16px 36px -16px rgba(24,32,52,.4); }
+.savebar-text { margin-right: auto; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink2); font-size: 14px; }
+.savewrap .form-alert { margin: 0; padding: 8px 18px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); }
+.savewrap .form-alert:empty { display: none; }
+/* Keeps a focused field from under the Save bar (the phone sets its own, in app.css). */
+@media (min-width: 700px) {
+  html:has(.trade-form) { scroll-padding-bottom: 100px; }
+}
+
+.panel-list { list-style: none; margin: 0; padding: 0; }
+.panel-list li { display: flex; align-items: center; gap: 10px; padding: 9px 8px; margin: 0 -8px; border-radius: 12px; transition: background .15s; }
+.panel-list li:hover { background: var(--soft); }
+.panel-list .nm { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.panel-list .nm small { display: block; font-size: 12px; font-weight: 500; color: var(--ink3); }
+.panel-list b { font-weight: 700; white-space: nowrap; }
+.panel-list .btn { flex: none; }
+
+/* One column when two would squeeze the form. */
+@media (max-width: 940px) {
+  .trades-page > .cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 699.98px) {
+  .trades-page > .hello { display: none; } /* the top bar names the page */
+  .trade-form .g2, .trade-form .g3 { grid-template-columns: minmax(0, 1fr); }
+  .size-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .size-row .size-label, .size-row .field-error { grid-column: 1 / -1; }
+  .savewrap { bottom: calc(var(--tabbar-h) + 8px); }
+  .savebar { justify-content: flex-end; padding: 10px 12px; border-radius: 24px; }
+}

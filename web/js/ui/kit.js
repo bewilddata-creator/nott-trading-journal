@@ -31,14 +31,16 @@ export function sideTag(type) {
 }
 
 // A row of buttons with one pressed. options: [value, label][] (or plain strings).
-function choiceGroup(className, options, value, onPick, label) {
+// clearable: pressing the pressed button lets it go and picks ''.
+function choiceGroup(className, options, value, onPick, label, clearable = false) {
   const group = el('div', { className, role: 'group' });
   if (label) group.setAttribute('aria-label', label);
   const buttons = options.map((option) => {
     const [v, text] = Array.isArray(option) ? option : [option, option];
     const b = button(text, '', () => {
-      for (const other of buttons) other.setAttribute('aria-pressed', String(other === b));
-      onPick(v);
+      const clear = clearable && b.getAttribute('aria-pressed') === 'true';
+      for (const other of buttons) other.setAttribute('aria-pressed', String(other === b && !clear));
+      onPick(clear ? '' : v);
     });
     b.setAttribute('aria-pressed', String(v === value));
     return b;
@@ -62,11 +64,11 @@ export function placeThumb(group, instant = false) {
   }
 }
 
-export function seg(options, value, onPick, { label, wide = false } = {}) {
+export function seg(options, value, onPick, { label, wide = false, clearable = false } = {}) {
   const group = choiceGroup(wide ? 'seg wide' : 'seg', options, value, (v) => {
     placeThumb(group);
     onPick(v);
-  }, label);
+  }, label, clearable);
   group.prepend(el('span', { className: 'thumb', 'aria-hidden': 'true' }));
   // Fires when the group first gets a size (it is not on the page yet) and when it is resized.
   if (globalThis.ResizeObserver) new ResizeObserver(() => placeThumb(group, !group.dataset.placed)).observe(group);
