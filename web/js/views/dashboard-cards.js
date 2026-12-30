@@ -2,7 +2,7 @@
 // Reordering or removing a card means editing CARDS only.
 // Emotional rules: the default stays Today. Year-long P/L shows on the cards only when This year or Custom
 // is chosen; the "Year to date" line on Profit / loss was removed (30 Dec 2026, it is in Review). Win rate and streaks are
-// Review only (on the laptop Review is always open); the only exception on the cards is the win-rate
+// Review only (behind two clicks on both layouts); the only exception on the cards is the win-rate
 // sentence on Average win vs loss (29 Dec 2026).
 import { weekday, monthRange, periodRange } from '../analytics/periods.js';
 import { periodSummary, breakdown, dayPnl, closedInRange } from '../analytics/pnl.js';

@@ -1,5 +1,5 @@
-// Dashboard page: page head with the period switch, the cards (CARDS, in order) and Review (always
-// open on the laptop, two clicks on the phone). Under 700px the cards are views/dashboard-phone.js.
+// Dashboard page: page head with the period switch, the cards (CARDS, in order) and Review (two clicks,
+// on the laptop and the phone). Under 700px the cards are views/dashboard-phone.js.
 // Rebuilt on every data change; everything that must survive that (period, Review open,
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
 import { periodRange, quickRange, withCustomDate, customLabel, QUICK_PICKS } from '../analytics/periods.js';
@@ -81,7 +81,7 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
       showPickedBars(next);
     }));
   }
-  page.append(grid, phone ? phoneReview(data, today, state, setState) : laptopReview(data, today));
+  page.append(grid, review(data, today, state, setState));
 
   if (phone && animate) page.classList.add('opening'); // the stat tiles pop in
   // The same visit redrawn: strips scrolled sideways stay where they were.
@@ -190,7 +190,8 @@ function customRow(today, data, state, setState, redraw) {
   return row;
 }
 
-// ---- Review: always open on the laptop ----
+// ---- Review: two deliberate clicks; closed on reload and when leaving the
+// Dashboard (Nott, 30 Dec 2026: hidden on the laptop again, as before the light look) ----
 
 function sectionHead(heading) {
   const box = el('div', { className: 'sect' });
@@ -198,15 +199,7 @@ function sectionHead(heading) {
   return box;
 }
 
-function laptopReview(data, today) {
-  const box = el('section', { className: 'dash-review' });
-  box.append(sectionHead(el('h2', {}, 'Review')), reviewGrid(data, today));
-  return box;
-}
-
-// ---- Review on the phone: two deliberate clicks; closed on reload and when leaving the Dashboard ----
-
-function phoneReview(data, today, state, setState) {
+function review(data, today, state, setState) {
   // Each step replaces the clicked button, so focus moves on to the next step. The ask focuses
   // Not now (a held or repeated Enter must not open Review); the panel focuses its heading so
   // Review opens at its start.
