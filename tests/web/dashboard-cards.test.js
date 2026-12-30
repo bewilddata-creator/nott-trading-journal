@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   pnlCardModel, countsModel, donutModel, DONUT_R, barPercents, dailyBars, DAILY_H, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
   byCountThenLabel, reviewModel, CARDS, focusAfterRemove, sizeKeyOf, sizeRows, NO_SIZE,
-  winLossModel, streakModel, fixedRows, winLossHint,
+  winLossModel, streakModel, fixedRows, winLossHint, monthlyBars, stripModel,
 } from '../../web/js/views/dashboard-cards.js';
+import { periodRange } from '../../web/js/analytics/periods.js';
 import { nameKey, typeLabel } from '../../web/js/trades/model.js';
 import { focusNext, takePendingFocus, clearPendingFocus } from '../../web/js/ui/focus.js';
 import { breakdown, breakdownTotal, periodSummary } from '../../web/js/analytics/pnl.js';
@@ -27,10 +28,10 @@ test('P/L card: signed total, range label and carry line', () => {
     trades: [trade('a', { profit_loss: 15.6 }), trade('b', { profit_loss: 0.1, date_sold: '2026-12-09' })],
     fees: [fee('f1', { trade_id: 'a', amount: -3.2 }), fee('f2', { amount: 0.2, date: '2026-12-08' })],
   };
-  assert.deepEqual(pnlCardModel(data, 'today', TODAY), {
+  assert.deepEqual(pnlCardModel(data, periodRange('today', TODAY), 'today'), {
     empty: '', pl: '+12.40', plSign: 'pos', range: '10 Dec 2026', carry: 'of which carry fees −3.20',
   });
-  const week = pnlCardModel(data, 'week', TODAY);
+  const week = pnlCardModel(data, periodRange('week', TODAY), 'week');
   assert.equal(week.pl, '+12.70');
   assert.equal(week.range, '6 Dec 2026 – 12 Dec 2026');
   assert.equal(week.carry, 'of which carry fees −3.00');
@@ -38,7 +39,7 @@ test('P/L card: signed total, range label and carry line', () => {
 
 test('P/L card: negative total and zero carry', () => {
   const data = { trades: [trade('a', { profit_loss: -5 })], fees: [] };
-  const m = pnlCardModel(data, 'today', TODAY);
+  const m = pnlCardModel(data, periodRange('today', TODAY), 'today');
   assert.equal(m.pl, '−5.00');
   assert.equal(m.plSign, 'neg');
   assert.equal(m.carry, 'of which carry fees 0.00');
@@ -48,13 +49,13 @@ test('empty-state copy per period', () => {
   assert.equal(emptyText('today'), 'No trades today');
   assert.equal(emptyText('week'), 'No trades this week');
   assert.equal(emptyText('month'), 'No trades this month');
-  const m = pnlCardModel({ trades: [trade('a', { date_sold: '2026-11-01' })], fees: [] }, 'month', TODAY);
+  const m = pnlCardModel({ trades: [trade('a', { date_sold: '2026-11-01' })], fees: [] }, periodRange('month', TODAY), 'month');
   assert.equal(m.empty, 'No trades this month');
   assert.equal(m.range, '1 Dec 2026 – 31 Dec 2026');
 });
 
 test('a fee-only period is not empty', () => {
-  const m = pnlCardModel({ trades: [], fees: [fee('f', { amount: -1 })] }, 'today', TODAY);
+  const m = pnlCardModel({ trades: [], fees: [fee('f', { amount: -1 })] }, periodRange('today', TODAY), 'today');
   assert.equal(m.empty, '');
   assert.equal(m.pl, '−1.00');
 });
@@ -357,4 +358,62 @@ test('fixedRows: every key in order, zeros for keys with no trades, Shared fees 
   const shared = fixedRows(breakdown({ ...data, fees: [fee('s', { amount: -1 })] }, TODAY, TODAY, weekdayKey), WEEKDAYS);
   assert.equal(shared.length, 8);
   assert.deepEqual(shared[7], { label: 'Shared fees', pl: '−1.00', plSign: 'neg', count: null, cents: -100 });
+});
+
+test('emptyText and pnlCardModel: this year and custom', () => {
+  assert.equal(emptyText('year'), 'No trades this year');
+  assert.equal(emptyText('custom'), 'No trades in this period');
+  const range = periodRange('custom', '2026-12-30', { from: '2026-10-01', to: '2026-10-31' });
+  const data = { trades: [trade('a', { date_sold: '2026-10-05', profit_loss: 5 })], fees: [] };
+  assert.equal(pnlCardModel(data, range, 'custom').pl, '+5.00');
+  assert.equal(pnlCardModel(data, range, 'custom').range, '1 Oct 2026 – 31 Oct 2026');
+  assert.equal(pnlCardModel({ trades: [], fees: [] }, range, 'custom').empty, 'No trades in this period');
+});
+
+test('stripModel: daily bars up to 62 days, monthly bars beyond', () => {
+  const data = { trades: [], fees: [] };
+  const daily = stripModel(data, '2026-10-01', '2026-12-01', '2026-12-30');
+  assert.equal(daily.unit, 'day');
+  assert.equal(daily.days.length, 62);
+  const monthly = stripModel(data, '2026-10-01', '2026-12-02', '2026-12-30');
+  assert.equal(monthly.unit, 'month');
+  assert.equal(monthly.days.length, 3);
+});
+
+test('monthlyBars: one bar per month, clipped to the range, future months without a bar', () => {
+  const data = {
+    trades: [
+      trade('before', { date_sold: '2026-01-10', profit_loss: 999 }),
+      trade('a', { date_sold: '2026-01-20', profit_loss: 100 }),
+      trade('b', { date_sold: '2026-03-02', profit_loss: -50 }),
+      trade('later', { date_sold: '2026-05-01', profit_loss: 70 }),
+    ],
+    fees: [fee('f', { date: '2026-01-25', amount: -1 })],
+  };
+  const m = monthlyBars(data, '2026-01-15', '2026-12-31', '2026-04-10');
+  assert.equal(m.days.length, 12);
+  assert.deepEqual(m.days.slice(0, 5).map((d) => d.cents), [9900, 0, -5000, 0, 0]);
+  assert.deepEqual(m.days.map((d) => d.future), [false, false, false, false, true, true, true, true, true, true, true, true]);
+  assert.deepEqual(m.days.map((d) => d.label), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+  assert.equal(m.days[0].name, 'Jan 2026');
+  assert.equal(m.days[0].pl, '+99.00');
+  assert.equal(m.days[4].pl, '');
+  assert.equal(m.upPx + m.downPx, DAILY_H);
+  assert.equal(m.days[0].px, m.upPx);
+  assert.equal(m.days[2].px, m.downPx);
+});
+
+test('monthlyBars: across years, labels carry the year and are thinned to fit', () => {
+  const labels = (from, to) => monthlyBars({ trades: [], fees: [] }, from, to, to).days.map((d) => d.label);
+  assert.deepEqual(labels('2025-11-01', '2026-02-28'), ['Nov 25', 'Dec 25', 'Jan 26', 'Feb 26']);
+  assert.deepEqual(labels('2025-11-01', '2026-10-31').filter(Boolean), ['Jan 26', 'Apr 26', 'Jul 26', 'Oct 26']);
+  assert.deepEqual(labels('2024-01-01', '2026-12-31').filter(Boolean), ['Jan 24', 'Jul 24', 'Jan 25', 'Jul 25', 'Jan 26', 'Jul 26']);
+  assert.deepEqual(labels('2021-03-01', '2026-12-31').filter(Boolean), ['Jan 22', 'Jan 23', 'Jan 24', 'Jan 25', 'Jan 26']);
+  assert.ok(labels('1900-01-01', '2100-12-31').filter(Boolean).length <= 6);
+});
+
+test('monthlyBars: labels near the right edge of a long range end at their bar', () => {
+  const m = monthlyBars({ trades: [], fees: [] }, '2024-01-01', '2026-12-31', '2026-12-31');
+  assert.equal(m.days[0].labelEnd, false);
+  assert.equal(m.days[30].labelEnd, true);
 });

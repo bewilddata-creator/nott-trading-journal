@@ -1,15 +1,15 @@
 // Dashboard cards: pure row builders (tested) and the CARDS list the view renders in order.
 // Reordering or removing a card means editing CARDS only.
-// Emotional rules: no year or all-time P/L on these cards (Review only). Win rate and streaks are
-// Review only too. The only exception on the main dashboard is the win-rate sentence on Average win
+// Emotional rules: year and longer P/L shows on these cards only when This year or Custom is chosen
+// (30 Dec 2026); the default stays Today. Win rate and streaks are Review only. The only exception on the main dashboard is the win-rate sentence on Average win
 // vs loss (29 Dec 2026); streaks stay in Review.
-import { periodRange, weekday } from '../analytics/periods.js';
+import { weekday, monthRange } from '../analytics/periods.js';
 import { periodSummary, breakdown, dayPnl } from '../analytics/pnl.js';
 import { groupIndex, validateBoundaries } from '../analytics/size-groups.js';
 import { reviewStats, reviewScopes } from '../analytics/review.js';
 import { winLossStats, streaks, WEEKDAYS, weekdayKey, HELD, heldKey } from '../analytics/insights.js';
 import { toCents, formatNumber, parseNumber } from '../format.js';
-import { formatDateLong, addDays, daysBetween } from '../dates.js';
+import { formatDateLong, addDays, daysBetween, MONTHS } from '../dates.js';
 import { compare } from '../sheet/model.js';
 import { openPositions, openLabel, nameKey, typeLabel, GRADE_NAMES } from '../trades/model.js';
 import { bindNumberInput } from '../ui/number-input.js';
@@ -18,7 +18,10 @@ import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
 import { svgEl } from './charts.js';
 
-const EMPTY = { today: 'No trades today', week: 'No trades this week', month: 'No trades this month' };
+const EMPTY = {
+  today: 'No trades today', week: 'No trades this week', month: 'No trades this month',
+  year: 'No trades this year', custom: 'No trades in this period',
+};
 const NEEDS_MORE = 'Needs a few more trades first';
 const SHARED = 'Shared fees';
 const MAX_BOUNDARIES = 5;
@@ -44,8 +47,7 @@ function hasActivity(summary) {
   return summary.trades.length > 0 || summary.fees.length > 0;
 }
 
-export function pnlCardModel(data, period, today) {
-  const range = periodRange(period, today);
+export function pnlCardModel(data, range, period) {
   const s = periodSummary(data, range.from, range.to);
   return {
     empty: hasActivity(s) ? '' : emptyText(period),
@@ -169,11 +171,74 @@ export function barPercents(rows) {
   return rows.map((r) => (max > 0 ? Math.round((Math.abs(r.cents || 0) / max) * 100) : 0));
 }
 
-// The daily strip under the Profit / loss card (This week / This month only): one bar per day,
-// up for a profit day, down for a loss day, all on one scale of DAILY_H px. Days after today
-// are marked `future` and have no bar.
+// The strip under the Profit / loss card (every period but Today): one bar per day, or per month
+// for ranges over DAILY_MAX_DAYS, up for a profit, down for a loss, all on one scale of DAILY_H px.
+// Days and months after today are marked `future` and have no bar.
 export const DAILY_H = 56;
+const DAILY_MAX_DAYS = 62;
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+// Bars { cents, future, ... } with their pixel heights on the shared scale.
+function scaleBars(bars) {
+  const maxUp = bars.reduce((m, b) => Math.max(m, b.cents), 0);
+  const maxDown = bars.reduce((m, b) => Math.max(m, -b.cents), 0);
+  const span = maxUp + maxDown;
+  const scale = span > 0 ? DAILY_H / span : 0;
+  return {
+    upPx: Math.round(maxUp * scale),
+    downPx: span > 0 ? DAILY_H - Math.round(maxUp * scale) : 0,
+    days: bars.map((b) => ({
+      ...b,
+      pl: b.future || b.cents === 0 ? '' : signed(b.cents),
+      sign: signOf(b.cents),
+      px: Math.round(Math.abs(b.cents) * scale),
+    })),
+  };
+}
+
+export function stripModel(data, from, to, today) {
+  return daysBetween(from, to) < DAILY_MAX_DAYS
+    ? { unit: 'day', ...dailyBars(data, from, to, today) }
+    : { unit: 'month', ...monthlyBars(data, from, to, today) };
+}
+
+// Month labels: every month within one year ('Jan'). Across years they carry the year ('Jan 26')
+// and only every 3rd, 6th, 12th, ... month is labelled, so that at most MAX_YEAR_LABELS show.
+const MAX_YEAR_LABELS = 6;
+const LABEL_STEPS = [1, 3, 6, 12, 24, 60, 120, 240, 600];
+
+export function monthlyBars(data, from, to, today) {
+  const index = (ymd) => Number(ymd.slice(0, 4)) * 12 + Number(ymd.slice(5, 7)) - 1;
+  const first = index(from);
+  const n = index(to) - first + 1;
+  const oneYear = from.slice(0, 4) === to.slice(0, 4);
+  const step = oneYear ? 1 : LABEL_STEPS.find((s) => Math.ceil(n / s) <= MAX_YEAR_LABELS) || n;
+  const bars = [];
+  for (let i = 0; i < n; i++) {
+    const at = first + i;
+    const year = Math.floor(at / 12);
+    const month = MONTHS[at % 12];
+    const range = monthRange(`${year}-${String((at % 12) + 1).padStart(2, '0')}`);
+    // Only the part of the month inside the range, and not past today.
+    const start = range.from < from ? from : range.from;
+    const end = [range.to, to, today].sort()[0];
+    const future = start > today;
+    let label = '';
+    if (oneYear) label = month;
+    else if (at % step === 0) label = `${month} ${String(year).slice(2)}`;
+    bars.push({
+      date: range.from,
+      name: `${month} ${year}`,
+      cents: future ? 0 : periodSummary(data, start, end).plCents,
+      future,
+      label,
+      // Near the right edge of a crowded strip the label ends at its bar, to stay in the card.
+      labelEnd: n > 12 && i > n * 0.8,
+    });
+  }
+  return scaleBars(bars);
+}
+
 export function dailyBars(data, from, to, today) {
   const n = daysBetween(from, to) + 1;
   const days = [];
@@ -183,27 +248,11 @@ export function dailyBars(data, from, to, today) {
     const cents = future ? 0 : dayPnl(data, date).plCents;
     days.push({ date, cents, future });
   }
-  const maxUp = Math.max(0, ...days.map((d) => d.cents));
-  const maxDown = Math.max(0, ...days.map((d) => -d.cents));
-  const span = maxUp + maxDown;
-  const scale = span > 0 ? DAILY_H / span : 0;
   const week = n <= 7;
-  return {
-    upPx: Math.round(maxUp * scale),
-    downPx: span > 0 ? DAILY_H - Math.round(maxUp * scale) : 0,
-    days: days.map((d) => {
-      const day = Number(d.date.slice(8));
-      return {
-        date: d.date,
-        cents: d.cents,
-        future: d.future,
-        pl: d.future || d.cents === 0 ? '' : signed(d.cents),
-        sign: signOf(d.cents),
-        px: Math.round(Math.abs(d.cents) * scale),
-        label: week ? WEEKDAY_LETTERS[weekday(d.date)] : day === 1 || day % 7 === 1 ? String(day) : '',
-      };
-    }),
-  };
+  return scaleBars(days.map((d) => {
+    const day = Number(d.date.slice(8));
+    return { ...d, label: week ? WEEKDAY_LETTERS[weekday(d.date)] : day === 1 || day % 7 === 1 ? String(day) : '' };
+  }));
 }
 
 export function latestTrades(data, n = 6) {
@@ -293,16 +342,19 @@ export function rowList(rows) {
   return ul;
 }
 
-// The daily strip: columns of bars around a zero line, labelled S M T W T F S (week) or by date.
-function dailyStrip(m) {
-  const named = m.days.filter((d) => d.pl).map((d) => `${formatDateLong(d.date)} ${d.pl}`);
+// The bar strip: columns around a zero line, labelled S M T W T F S (week), by date, or by month.
+function barStrip(m) {
+  const monthly = m.unit === 'month';
+  const nameOf = (d) => d.name || formatDateLong(d.date);
+  const named = m.days.filter((d) => d.pl).map((d) => `${nameOf(d)} ${d.pl}`);
+  const none = `No profit or loss ${monthly ? 'in any month' : 'on any day'} yet`;
   const strip = el('div', {
-    className: `dash-daily${m.days.length > 7 ? ' dash-daily-month' : ''}`,
+    className: `dash-daily${m.days.length > 7 ? ' dash-daily-month' : ''}${m.days.length > 40 ? ' dash-daily-dense' : ''}`,
     role: 'img',
-    'aria-label': named.length ? `Daily profit and loss: ${named.join(', ')}` : 'No profit or loss on any day yet',
+    'aria-label': named.length ? `${monthly ? 'Monthly' : 'Daily'} profit and loss: ${named.join(', ')}` : none,
   });
   for (const d of m.days) {
-    const col = el('span', { className: `dash-day${d.future ? ' dash-day-future' : ''}`, title: d.pl ? `${formatDateLong(d.date)}  ${d.pl}` : formatDateLong(d.date) });
+    const col = el('span', { className: `dash-day${d.future ? ' dash-day-future' : ''}`, title: d.pl ? `${nameOf(d)}  ${d.pl}` : nameOf(d) });
     const up = el('span', { className: 'dash-day-up' });
     const down = el('span', { className: 'dash-day-down' });
     up.style.height = `${m.upPx}px`;
@@ -312,7 +364,7 @@ function dailyStrip(m) {
       bar.style.height = `${Math.min(d.px, d.cents > 0 ? m.upPx : m.downPx)}px`;
       (d.cents > 0 ? up : down).append(bar);
     }
-    col.append(up, down, el('span', { className: 'dash-day-label' }, d.label));
+    col.append(up, down, el('span', { className: `dash-day-label${d.labelEnd ? ' dash-day-label-end' : ''}` }, d.label));
     strip.append(col);
   }
   return strip;
@@ -576,7 +628,7 @@ export const CARDS = [
   {
     id: 'pnl',
     render(ctx) {
-      const m = pnlCardModel(ctx.data, ctx.period, ctx.today);
+      const m = pnlCardModel(ctx.data, ctx.range, ctx.period);
       const c = card('pnl', 'Profit / loss');
       if (m.empty) {
         c.append(hint(m.empty), el('p', { className: 'dash-range' }, m.range));
@@ -587,7 +639,7 @@ export const CARDS = [
         el('p', { className: 'dash-range' }, m.range),
         el('p', { className: 'dash-carry' }, m.carry),
       );
-      if (ctx.period !== 'today') c.append(dailyStrip(dailyBars(ctx.data, ctx.range.from, ctx.range.to, ctx.today)));
+      if (ctx.period !== 'today') c.append(barStrip(stripModel(ctx.data, ctx.range.from, ctx.range.to, ctx.today)));
       return c;
     },
   },

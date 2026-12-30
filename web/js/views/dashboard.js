@@ -1,7 +1,7 @@
 // Dashboard page: period switch, the cards (CARDS, in order) and the two-click Review.
 // Rebuilt on every data change; everything that must survive that (period, Review open,
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
-import { periodRange } from '../analytics/periods.js';
+import { periodRange, quickRange, withCustomDate, customLabel, QUICK_PICKS } from '../analytics/periods.js';
 import { sizeGroups } from '../analytics/size-groups.js';
 import { CARDS, reviewModel, rowList, donut, donutKey, donutModel, streaksTile } from './dashboard-cards.js';
 import { runningChart, monthBars } from './charts.js';
@@ -12,7 +12,7 @@ import { pnlSpan } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
 
 const STORE_FAILED = 'This change could not be stored on this device. Try again.';
-const PERIODS = [['today', 'Today'], ['week', 'This week'], ['month', 'This month']];
+const PERIODS = [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year'], ['custom', 'Custom']];
 const REVIEW_ASK = 'Open review? It shows win rate and year and all-time totals.';
 
 export function renderDashboard(root, { data, today, save, store, navigate, state, setState }) {
@@ -28,17 +28,31 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
   };
 
   const period = PERIODS.some(([p]) => p === state.period) ? state.period : 'today';
-  const range = periodRange(period, today);
   const groups = sizeGroups(data, data.config, today);
-  const ctx = { data, today, period, range, groups, enqueue, navigate, state, setState };
+  const cardGrid = () => {
+    const range = periodRange(period, today, state.custom);
+    const ctx = { data, today, period, range, groups, enqueue, navigate, state, setState };
+    const node = el('div', { className: 'dash-grid' });
+    for (const c of CARDS) {
+      const card = c.render(ctx);
+      if (card) node.append(card);
+    }
+    return node;
+  };
 
   const page = el('div', { className: 'dashboard' });
-  page.append(periodSwitch(period, setState));
-
-  const grid = el('div', { className: 'dash-grid' });
-  for (const c of CARDS) {
-    const node = c.render(ctx);
-    if (node) grid.append(node);
+  const switcher = periodSwitch(period, today, data, state, setState);
+  page.append(switcher);
+  let grid = cardGrid();
+  if (period === 'custom' && state.customOpen) {
+    // A typed or picked date redraws only the button text and the cards: rebuilding the date input
+    // would throw the keyboard back to its first segment and close a phone's date wheel.
+    page.append(customRow(today, data, state, setState, () => {
+      nameCustomButton(switcher.lastElementChild, periodRange('custom', today, state.custom), today);
+      const next = cardGrid();
+      grid.replaceWith(next);
+      grid = next;
+    }));
   }
   page.append(grid, review(data, today, state, setState));
 
@@ -46,14 +60,60 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
   restoreAfterRender(root, focus);
 }
 
-function periodSwitch(period, setState) {
+function periodSwitch(period, today, data, state, setState) {
   const g = el('div', { className: 'toggle-group dash-period', role: 'group', 'aria-label': 'Period' });
+  // Custom opens its From / To row when chosen; tapping it again closes or reopens the row.
+  const choose = (value) => {
+    if (value !== 'custom') return setState({ period: value, customOpen: false });
+    return setState({
+      period: value,
+      customOpen: period !== 'custom' || !state.customOpen,
+      custom: state.custom || quickRange('last30', today, data),
+    });
+  };
   for (const [value, label] of PERIODS) {
-    const b = keyed(button(label, 'toggle', () => setState({ period: value })), `period:${value}`);
+    const b = keyed(button(label, 'toggle', () => choose(value)), `period:${value}`);
     b.setAttribute('aria-pressed', String(value === period));
+    if (value === 'custom' && period === 'custom') {
+      b.setAttribute('aria-expanded', String(!!state.customOpen));
+      nameCustomButton(b, periodRange('custom', today, state.custom), today);
+    }
     g.append(b);
   }
   return g;
+}
+
+// While selected, the Custom button shows its range.
+function nameCustomButton(b, range, today) {
+  const text = customLabel(range, today);
+  b.textContent = text;
+  b.setAttribute('aria-label', `Custom period, ${text}`);
+}
+
+function customRow(today, data, state, setState, redraw) {
+  const row = el('div', { className: 'dash-custom', role: 'group', 'aria-label': 'Custom period' });
+  const dates = el('div', { className: 'dash-custom-dates' });
+  for (const [field, label] of [['from', 'From'], ['to', 'To']]) {
+    const id = `dash-custom-${field}`;
+    const input = keyed(el('input', { type: 'date', id, value: state.custom[field] }), `custom:${field}`);
+    input.addEventListener('input', () => {
+      const next = withCustomDate(state.custom, field, input.value);
+      if (next === state.custom) return;
+      state.custom = next;
+      redraw();
+    });
+    // A date left blank shows the value still in use.
+    input.addEventListener('blur', () => { input.value = state.custom[field]; });
+    const box = el('div', { className: 'field' });
+    box.append(el('label', { htmlFor: id }, label), input);
+    dates.append(box);
+  }
+  const picks = el('div', { className: 'dash-custom-picks' });
+  for (const [id, label] of QUICK_PICKS) {
+    picks.append(keyed(button(label, 'small', () => setState({ custom: quickRange(id, today, data) })), `pick:${id}`));
+  }
+  row.append(dates, picks);
+  return row;
 }
 
 // ---- Review: two deliberate clicks; closed on reload and when leaving the Dashboard ----

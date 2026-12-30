@@ -44,8 +44,8 @@ function setSheetState(patch) {
   Object.assign(sheetState, patch);
   renderRoute();
 }
-// Dashboard period, Review and Edit groups state. Review closes on reload and when leaving.
-const dashState = { period: 'today', reviewOpen: false, reviewAsk: false, editingGroups: false, groupDraft: null, groupError: '' };
+// Dashboard period (and its custom dates), Review and Edit groups state. Review closes on reload and when leaving.
+const dashState = { period: 'today', custom: null, customOpen: false, reviewOpen: false, reviewAsk: false, editingGroups: false, groupDraft: null, groupError: '' };
 function setDashState(patch) {
   Object.assign(dashState, patch);
   renderRoute();

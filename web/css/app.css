@@ -348,6 +348,12 @@ input[data-sign="neg"] { color: #E8C08A; border-color: var(--pnl-negative); back
   .dash-pnl { grid-column: span 2; }
 }
 .dash-card p { margin: 0 0 4px; }
+/* Custom period: From / To and the quick picks, one line when there is room. */
+.dash-custom { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; min-width: 0; }
+.dash-custom-dates { display: flex; gap: 8px; flex: 0 1 340px; min-width: 0; }
+.dash-custom-dates .field { flex: 1 1 0; margin: 0; }
+.dash-custom-picks { display: flex; flex-wrap: wrap; gap: 4px; }
+.dash-custom-picks button { min-height: 34px; }
 .dash-big { font: 600 24px/30px var(--mono); }
 .dash-range, .dash-carry { color: var(--muted); font-size: 12px; }
 .dash-line { font-family: var(--mono); }
@@ -514,6 +520,7 @@ circle.donut-neg { stroke: var(--pnl-negative); }
 /* Daily strip under the Profit / loss card. */
 .dash-daily { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; }
 .dash-daily-month { gap: 2px; }
+.dash-daily-dense { gap: 1px; }
 .dash-day { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .dash-day-up, .dash-day-down { width: 100%; display: flex; justify-content: center; }
 .dash-day-up { align-items: flex-end; border-bottom: 1px solid var(--outline); }
@@ -521,7 +528,8 @@ circle.donut-neg { stroke: var(--pnl-negative); }
 .dash-day-bar { width: 70%; max-width: 22px; }
 .dash-day-bar.pos { background: var(--pnl-positive); border-radius: 2px 2px 0 0; }
 .dash-day-bar.neg { background: var(--pnl-negative); border-radius: 0 0 2px 2px; }
-.dash-day-label { margin-top: 4px; font: 10px/12px var(--mono); color: var(--muted); min-height: 12px; }
+.dash-day-label { margin-top: 4px; font: 10px/12px var(--mono); color: var(--muted); min-height: 12px; white-space: nowrap; }
+.dash-day-label-end { align-self: flex-end; }
 .dash-day-future .dash-day-label { opacity: .5; }
 
 /* Phone widths: every tap target is at least 36 px (inline text links excepted). Last in the
