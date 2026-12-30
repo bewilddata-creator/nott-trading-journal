@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listGroups, moveTarget, validateRename, changedKeys, changedKey, pendingLabel } from '../../web/js/settings/model.js';
+import { listGroups, moveTarget, validateRename, changedKeys, changedKey, pendingLabel, moveTargets } from '../../web/js/settings/model.js';
 import { updateListValues, applyItems } from '../../web/js/store.js';
 
 const row = (list, value, sort, parent = '', active = true) => ({ list, value, parent, active, sort });
@@ -138,4 +138,12 @@ test('applyItems previews list changes in order without a queue', () => {
   ]);
   assert.deepEqual(out.lists.map((r) => r.value), ['Coins', 'Forex']);
   assert.deepEqual(data.lists.map((r) => r.value), ['Crypto']);
+});
+
+test('moveTargets says which way a value can move', () => {
+  assert.deepEqual(moveTargets(['a', 'b', 'c'], 'a'), { earlier: false, later: true });
+  assert.deepEqual(moveTargets(['a', 'b', 'c'], 'b'), { earlier: true, later: true });
+  assert.deepEqual(moveTargets(['a', 'b', 'c'], 'c'), { earlier: true, later: false });
+  assert.deepEqual(moveTargets(['a'], 'a'), { earlier: false, later: false });
+  assert.deepEqual(moveTargets(['a', 'b'], 'x'), { earlier: false, later: false });
 });

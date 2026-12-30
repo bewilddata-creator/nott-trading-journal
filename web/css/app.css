@@ -315,49 +315,12 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
 .pnl-pos { color: var(--green-ink); }
 .pnl-neg { color: var(--red-ink); }
 
-/* Settings page */
-.settings h3, .settings h4, .settings h5 { margin: 0; font: 600 11px/16px var(--font); }
-.settings .settings-section { color: var(--ink); margin-bottom: 8px; }
-.settings-group { padding: 12px 0; border-top: 1px solid var(--hair2); display: grid; gap: 8px; }
-.settings-group-title { color: var(--ink); }
-.settings-sub { display: grid; gap: 6px; padding-left: 12px; }
-.settings-sub-title { color: var(--ink2); }
-.settings-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.settings-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; min-width: 0; }
-.settings-value { min-width: 0; overflow-wrap: anywhere; }
-.settings-row.is-hidden .settings-value { color: var(--ink2); }
-.settings-flag { font-size: 12px; }
-.settings-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.settings-rename { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.settings-rename > input { flex: 1 1 160px; width: auto; }
-.settings-rename > .field-error { flex: 1 1 100%; }
-.settings-add { display: grid; gap: 4px; }
-.settings-add-row { display: flex; gap: 6px; }
-.settings-add-row > input { flex: 1 1 auto; width: auto; max-width: 320px; }
-
 /* Phone widths: every tap target is at least 36 px (inline text links excepted). Last in the
    file so it wins over the base sizes above; wider screens keep their compact controls. */
 @media (max-width: 480px) {
   button:not(.link):not(.cal-day), select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 36px; }
   button.small { min-width: 36px; }
 }
-
-/* Settings: unsaved changes and the Save / Cancel bar (sticks to the bottom while scrolling). */
-.settings-row.is-changed .settings-value { color: var(--ink); }
-.settings-unsaved { color: var(--blue-ink); }
-.settings-bar {
-  position: sticky; bottom: 0; z-index: 1;
-  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between;
-  margin: 4px -16px -16px; padding: 12px 16px;
-  border-top: 1px solid var(--hair);
-  background: color-mix(in srgb, #fff 90%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 -10px 24px -18px rgba(24,32,52,.4);
-  border-radius: 0 0 var(--r) var(--r);
-}
-.settings-bar-status { color: var(--ink2); }
-.settings-bar.has-changes .settings-bar-status { color: var(--ink); font-weight: 500; }
 
 /* Save / Discard / Stay pop-up. */
 dialog.choice {
@@ -368,9 +331,6 @@ dialog.choice {
 dialog.choice::backdrop { background: rgba(24,32,52,.38); }
 dialog.choice p { margin: 0 0 16px; }
 .choice-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-
-/* viewport-fit=cover (index.html): the sticky Save bars keep clear of the home indicator. */
-.settings-bar { padding-bottom: calc(12px + var(--safe-b)); }
 
 /* ---------- phone (under 700px, the same line as ui/layout.js) ----------
    A top bar with the coin, the page title and the gear, and a floating bottom bar with a raised +
@@ -476,8 +436,6 @@ dialog.choice p { margin: 0 0 16px; }
   .tab:active .tab-circle { transform: scale(.9); }
   .tab-plus[aria-current="page"] .tab-circle { transform: rotate(90deg); }
 
-  /* The sticky Save bars sit just above the floating bar and its raised +. */
-  .settings-bar { bottom: calc(var(--tabbar-h) + 8px); padding-bottom: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

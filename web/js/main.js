@@ -4,8 +4,7 @@ import { createStore } from './store.js';
 import { createSync } from './sync.js';
 import { createSession } from './session.js';
 import { parseRoute, returnRoute, normalizeHash } from './router.js';
-import { renderShell, setActiveNav, setStatus, accountInfo } from './ui/shell.js';
-import { button } from './ui/dom.js';
+import { renderShell, setActiveNav, setStatus } from './ui/shell.js';
 import { renderLogin } from './views/login.js';
 import { renderTrades, leaveTrades, tradesRejected } from './views/trades.js';
 import { renderFees, leaveFees, feesRejected } from './views/fees.js';
@@ -20,7 +19,8 @@ import { hideTip } from './ui/tip.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
 import { onLayoutChange } from './ui/layout.js';
-import { visitKey, shouldAnimate } from './ui/motion.js';
+import { visitKey, shouldAnimate, watchCards } from './ui/motion.js';
+import { accountCard } from './views/account-card.js';
 import { renderFortune } from './views/fortune.js';
 import { setTrail } from './ui/coins.js';
 import { closeSheet } from './ui/kit.js';
@@ -215,8 +215,8 @@ function renderRoute() {
     h.textContent = PAGES[page].title;
     tile.append(h, loadLine());
     // Sign out stays reachable even when nothing could be loaded.
-    if (page === 'settings') tile.append(button('Sign out', '', () => accountInfo().onSignOut()));
-    main.replaceChildren(tile);
+    main.replaceChildren(tile, ...(page === 'settings' ? [accountCard()] : []));
+    watchCards(main, false);
     return;
   }
   const visit = visitKey(shownHash(), dashState);

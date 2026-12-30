@@ -101,3 +101,9 @@ export function changedKeys(items) {
 export const changedKey = (list, value) => `${list}:${norm(value)}`;
 
 export const pendingLabel = (n) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`;
+
+// Which Move buttons of `value` work, in its group as shown (`list`: the group's values in order).
+export function moveTargets(list, value) {
+  const at = list.indexOf(value);
+  return { earlier: at > 0, later: at >= 0 && at < list.length - 1 };
+}

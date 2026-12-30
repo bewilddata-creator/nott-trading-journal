@@ -341,3 +341,47 @@
 /* Phone rows that open the details are buttons, drawn like the links they replace. */
 button.dash-latest-row { width: calc(100% + 16px); border: 0; background: none; box-shadow: none; font: inherit; line-height: inherit; text-align: left; }
 button.dash-latest-row:hover { background: var(--soft); }
+
+/* ---------- Settings ---------- */
+.settings-page { position: relative; min-width: 0; } /* the pop-over is placed inside it */
+.settings-content { display: flex; flex-direction: column; gap: 16px; }
+.set-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.set-chips button.set-chip { min-height: 36px; max-width: 100%; padding: 7px 14px; border: 1px solid transparent; background: var(--soft); box-shadow: none; font-size: 14px; font-weight: 700; color: var(--ink2); text-align: left; overflow-wrap: anywhere; }
+.set-chips button.set-chip:hover { border-color: var(--hair2); }
+.set-chips button.set-chip[aria-expanded="true"] { border-color: var(--ink); }
+.set-chips button.set-add { border-color: var(--hair2); background: var(--card); color: var(--ink); }
+.set-chips button.is-hidden { color: var(--ink3); background: none; border: 1px dashed var(--hair2); }
+.settings-flag { font-size: 12px; font-weight: 500; }
+.settings-unsaved { color: var(--blue-ink); }
+.set-group { display: grid; gap: 8px; }
+.settings-sub { display: grid; gap: 8px; }
+.settings-sub h3 { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.settings-add { display: grid; gap: 4px; }
+.settings-add-row { display: flex; gap: 8px; align-items: center; }
+.settings-add-row > input { flex: 1 1 auto; width: auto; }
+.account-card .list li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.account-card .nm { overflow-wrap: anywhere; }
+.card .switch { align-self: flex-start; }
+
+/* A chip's editor: a pop-over under the chip (laptop), or inside the bottom sheet (phone). */
+.set-pop { position: absolute; z-index: 15; width: 340px; max-width: 100%; padding: 16px; background: var(--card); border: 1px solid var(--hair2); border-radius: 18px; box-shadow: 0 24px 50px -20px rgba(24,32,52,.45); animation: set-pop .25s var(--spring); }
+@keyframes set-pop { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+.set-editor { display: flex; flex-direction: column; gap: 12px; }
+.set-editor h2 { margin: 0; flex-wrap: wrap; overflow-wrap: anywhere; min-width: 0; }
+.set-pop h2 { display: flex; align-items: baseline; gap: 6px; font-size: 17px; font-weight: 800; }
+.set-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.settings-rename { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.settings-rename > input { flex: 1 1 160px; width: auto; }
+.settings-rename > .field-error { flex: 1 1 100%; }
+
+.settings-bar { position: sticky; bottom: 14px; z-index: 5; }
+
+@media (min-width: 700px) and (max-width: 940px) {
+  .settings-content .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 699.98px) {
+  .settings-content .hello { margin: 0 2px; }
+  .set-chips button.set-chip { min-height: 40px; font-size: 15px; }
+  .set-actions .btn { min-height: 48px; padding: 0 8px; }
+  .settings-bar { bottom: calc(var(--tabbar-h) + 8px); }
+}
