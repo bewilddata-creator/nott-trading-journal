@@ -18,6 +18,7 @@ import { clearPendingFocus } from './ui/focus.js';
 import { hideTip } from './ui/tip.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
+import { onLayoutChange } from './ui/layout.js';
 
 const root = document.getElementById('app');
 const session = createSession();
@@ -304,6 +305,18 @@ setInterval(() => {
   if (document.visibilityState === 'visible' && tradingDate() !== drawnDay) renderRoute();
 }, 60 * 1000);
 setInterval(checkForUpdate, 5 * 60 * 1000);
+
+// The slow colour washes behind every page, the sign-in page too.
+function addWash() {
+  const wash = document.createElement('div');
+  wash.className = 'wash';
+  wash.setAttribute('aria-hidden', 'true');
+  wash.append(...[0, 1, 2].map(() => document.createElement('i')));
+  document.body.prepend(wash);
+}
+addWash();
+// A window resized (or an iPad turned) across 700px redraws the page in the other layout.
+onLayoutChange(() => renderRoute());
 
 window.addEventListener('hashchange', routeChanged);
 window.addEventListener('online', () => {
