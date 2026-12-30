@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   pnlCardModel, countsModel, donutModel, DONUT_R, barPercents, dailyBars, DAILY_H, breakdownRows, latestTrades, emptyText, addsOf, addsLabel,
   byCountThenLabel, reviewModel, CARDS, focusAfterRemove, sizeKeyOf, sizeRows, NO_SIZE,
-  winLossModel, streakModel, fixedRows, winLossHint, monthlyBars, stripModel,
+  winLossModel, streakModel, showByType, fixedRows, winLossHint, monthlyBars, stripModel,
 } from '../../web/js/views/dashboard-cards.js';
 import { periodRange } from '../../web/js/analytics/periods.js';
 import { nameKey, typeLabel } from '../../web/js/trades/model.js';
@@ -426,6 +426,7 @@ test('P/L card: year to date is this year only, after fees, on every period', ()
       trade('now', { profit_loss: 10, date_sold: TODAY }),
       trade('jan', { profit_loss: 5, date_sold: '2026-01-01' }),
       trade('last', { profit_loss: 100, date_sold: '2025-12-31' }),
+      trade('future', { profit_loss: 1000, date_sold: '2026-12-11' }),
     ],
     fees: [fee('f', { amount: -2, date: '2026-03-01' })],
   };
@@ -440,4 +441,11 @@ test('streakModel: longest runs and win rate over all trades', () => {
   const data = { trades: results.map((pl, i) => trade(`t${i}`, { profit_loss: pl, date_sold: `2026-12-0${i + 1}` })), fees: [] };
   const m = streakModel(data);
   assert.deepEqual([m.bestRun, m.worstRun, m.winRate], [3, 2, 63]);
+});
+
+test('Long against short is hidden only on the laptop layout with a mouse', () => {
+  assert.equal(showByType({ phone: true, hover: true }), true);
+  assert.equal(showByType({ phone: true, hover: false }), true);
+  assert.equal(showByType({ phone: false, hover: true }), false);
+  assert.equal(showByType({ phone: false, hover: false }), true); // iPad
 });

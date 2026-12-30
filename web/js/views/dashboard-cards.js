@@ -43,6 +43,10 @@ export function focusAfterRemove(i, newLength) {
 
 // ---- pure builders ----
 
+// With a mouse on the laptop the donut's pop-ups show what Long against short did (Nott, 30 Dec
+// 2026); phones and touch screens keep the card.
+export const showByType = ({ phone, hover }) => phone || !hover;
+
 export function emptyText(period) {
   return EMPTY[period] || EMPTY.today;
 }

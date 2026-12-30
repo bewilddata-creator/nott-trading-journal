@@ -4,10 +4,10 @@
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
 import { periodRange, quickRange, withCustomDate, customLabel, QUICK_PICKS } from '../analytics/periods.js';
 import { sizeGroups } from '../analytics/size-groups.js';
-import { CARDS, reviewGrid } from './dashboard-cards.js';
+import { CARDS, reviewGrid, showByType } from './dashboard-cards.js';
 import { periodSummary } from '../analytics/pnl.js';
 import { showNotice } from '../ui/notice.js';
-import { hideTip } from '../ui/tip.js';
+import { hideTip, hoverCapable } from '../ui/tip.js';
 import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
 import { plural } from '../ui/pnl.js';
 import { seg, placeThumb } from '../ui/kit.js';
@@ -39,8 +39,7 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
     const ctx = { data, today, period, range: rangeNow(), groups, enqueue, navigate, state, setState };
     const node = el('div', { className: 'grid dash-grid' });
     for (const c of CARDS) {
-      // The laptop shows Long against short in the donut's pop-ups instead (Nott, 30 Dec 2026).
-      if (c.id === 'by-type' && !phone) continue;
+      if (c.id === 'by-type' && !showByType({ phone, hover: hoverCapable() })) continue;
       const card = c.render(ctx);
       if (card) node.append(card);
     }
