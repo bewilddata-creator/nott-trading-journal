@@ -55,3 +55,19 @@ export function shiftMonth(date, delta) {
 export function calendarDate(id, today) {
   return isDateString(id) ? id : today;
 }
+
+// How strongly a day's cell is tinted (% of green or red on white): by the size of its P/L
+// against the month's largest. 0: not tinted.
+export function tintPercent(v, peak, phone) {
+  if (!v) return 0;
+  return Math.round((phone ? 14 : 12) + (34 * Math.abs(v)) / Math.max(peak, 1));
+}
+
+// The month's days with trades: how many, and the best and worst of them ({ date, v }, v in cents).
+export function monthSummary(data, ym) {
+  const traded = Object.entries(calendarMonth(data, ym).days)
+    .filter(([, d]) => d.tradeCount > 0)
+    .map(([date, d]) => ({ date, v: d.plCents }));
+  const pick = (better) => (traded.length ? traded.reduce((a, b) => (better(b.v, a.v) ? b : a)) : null);
+  return { daysTraded: traded.length, best: pick((x, y) => x > y), worst: pick((x, y) => x < y) };
+}

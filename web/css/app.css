@@ -463,76 +463,11 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
 .settings-add-row { display: flex; gap: 6px; }
 .settings-add-row > input { flex: 1 1 auto; width: auto; max-width: 320px; }
 
-/* Calendar: month grid and day panel. Cells are never tinted: today and the selected day are
-   marked with border / outline only. P/L text uses only pnl-pos / pnl-neg. */
-/* The month uses the full width; the day panel always sits below it. */
-.calendar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
-.cal-month { min-width: 0; }
-.cal-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
-.cal-title { margin: 0; color: var(--ink); font-size: 13px; min-width: 15ch; text-align: center; }
-.cal-nav { padding: 4px 10px; font-size: 16px; line-height: 20px; }
-.cal-total { margin: 0 0 0 auto; display: flex; gap: 8px; align-items: baseline; }
-.cal-count, .cal-day-count { color: var(--ink2); }
-.cal-count { font-size: 12px; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.cal-wd { font: 600 10px/16px var(--font); color: var(--ink2); text-align: center; padding-bottom: 4px; }
-.cal-empty { min-height: 56px; }
-button.cal-day {
-  min-width: 0;
-  min-height: 56px;
-  padding: 4px 3px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  text-align: left;
-  text-transform: none;
-  letter-spacing: 0;
-  font: 400 clamp(9px, 2.4vw, 12px)/1.2 var(--font);
-  justify-content: flex-start;
-  background: var(--soft);
-  box-shadow: none;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  color: var(--ink);
-  transition: none;
-}
-button.cal-day:hover { border-color: var(--hair2); }
-button.cal-day:active { transform: none; }
-button.cal-day[aria-current="date"] { outline: 1.5px solid var(--ink); outline-offset: -4px; }
-button.cal-day[aria-pressed="true"] { border: 2px solid var(--ink); padding: 3px 2px; }
-button.cal-day:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 1px; }
-.cal-num { font-size: 12px; color: var(--ink2); }
-/* A cell's P/L never breaks mid-number; at worst it is cut with an ellipsis (the full value is
-   in the cell's aria-label and the day panel). */
-.cal-pl { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-day-count { max-width: 100%; overflow-wrap: anywhere; }
-.cal-panel { min-width: 0; }
-.cal-panel-head { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
-.cal-panel-head h2 { margin: 0; color: var(--ink); }
-.cal-panel h3 { margin: 12px 0 6px; font: 600 11px/16px var(--font); color: var(--ink2); }
-.cal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.cal-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; }
-.cal-list a { color: var(--blue-ink); font-size: 12px; }
-/* Wide screens: the month has the full width, so give the days more room. */
-@media (min-width: 900px) {
-  .cal-grid { gap: 4px; }
-  .cal-empty, button.cal-day { min-height: 76px; }
-  button.cal-day { padding: 6px 8px; gap: 4px; font-size: 13px; }
-  button.cal-day[aria-pressed="true"] { padding: 5px 7px; }
-  .cal-num { font-size: 13px; }
-}
-@media (max-width: 480px) {
-  .cal-month { padding: 8px; }
-  .cal-title { min-width: 0; }
-  .cal-pl { font-size: clamp(8px, 2.2vw, 10px); letter-spacing: -0.2px; }
-}
 /* Phone widths: every tap target is at least 36 px (inline text links excepted). Last in the
    file so it wins over the base sizes above; wider screens keep their compact controls. */
 @media (max-width: 480px) {
-  /* Calendar days keep their own (taller) min-height. */
   button:not(.link):not(.cal-day), select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 36px; }
-  button.small, .cal-nav { min-width: 36px; }
+  button.small { min-width: 36px; }
   .sheet-table .fold { min-width: 36px; min-height: 36px; margin: 0 0 0 -8px; }
 }
 
@@ -611,7 +546,6 @@ dialog.choice p { margin: 0 0 16px; }
 
   /* Every tap target is at least 36px (inline text links excepted). */
   button.small { min-height: 36px; min-width: 36px; }
-  .cal-nav { min-width: 36px; }
   .sheet-table .fold { min-width: 36px; min-height: 36px; margin: 0 0 0 -8px; }
 
   /* Top bar: coin, title with the save state under it, gear. */
@@ -673,10 +607,6 @@ dialog.choice p { margin: 0 0 16px; }
   /* The sticky Save bars sit just above the floating bar and its raised +. */
   .trade-form .form-actions, .settings-bar { bottom: calc(var(--tabbar-h) + 8px); padding-bottom: 12px; }
 }
-
-.day-sides { display: flex; align-items: center; gap: 12px; }
-.day-sides svg { flex: none; }
-.day-lines { display: grid; gap: 2px; font-size: 12px; }
 
 /* Sheet: the held-days marker after a name. */
 .sheet-table .held {

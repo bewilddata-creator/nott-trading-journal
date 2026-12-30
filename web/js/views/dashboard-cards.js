@@ -363,7 +363,7 @@ const STRIP_H = 180; // drawn height of the two halves together (the model count
 
 // The bar strip: columns around a zero line, labelled S M T W T F S (week), by date, or by month.
 // Each column up to today has a pop-up; the columns are one Tab stop, moved along with the arrows.
-function barStrip(m, ctx) {
+export function barStrip(m, ctx) {
   const monthly = m.unit === 'month';
   const nameOf = (d) => d.name || formatDateLong(d.date);
   const named = m.days.filter((d) => d.pl).map((d) => `${nameOf(d)} ${d.pl}`);
