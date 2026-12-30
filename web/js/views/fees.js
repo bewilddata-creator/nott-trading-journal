@@ -196,12 +196,13 @@ function openForm() {
   const view = v;
   view.sheetOpen = true;
   openSheet(view.formHost, {
-    // Closed by the person (shade, Escape, Cancel): on an edit that is today's Cancel.
+    // Dismissed by the person (shade, Escape): an edit goes back where it came from, keeping the
+    // draft, as a stray tap must not lose typing. Only the Cancel button drops it.
     // A change of route closes it too, and must not send them anywhere else.
     onClose: ({ byRoute } = {}) => {
       if (v !== view || !view.sheetOpen) return;
       view.sheetOpen = false;
-      if (!byRoute && !view.form.isNew) leaveEdit();
+      if (!byRoute && !view.form.isNew) view.ctx.navigate(returnTo());
     },
   });
 }
@@ -326,7 +327,8 @@ function mountForm() {
   actions.append(v.savedEl, button('Cancel', 'btn', onCancel), button(f.isNew ? 'Save fee' : 'Save changes', 'btn pri', onSave));
 
   v.formHost.replaceChildren(
-    el('h2', { className: 'form-title' }, f.isNew ? 'Log a fee' : 'Edit fee'),
+    // In the sheet the title carries the id that names the dialog, also after a remount.
+    el('h2', { className: 'form-title', id: v.phone ? 'bsheet-title' : '' }, f.isNew ? 'Log a fee' : 'Edit fee'),
     row,
     v.warningEl,
     el('p', { className: 'field-hint' }, 'A minus for a fee you paid, a plus for one you received.'),
