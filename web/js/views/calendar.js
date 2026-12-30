@@ -131,11 +131,12 @@ function grid(data, ym, month, selected, today, go) {
   return g;
 }
 
-// The day's long / short ring and lines. A fees-only day has just the Fees line.
-function sidesBlock(d) {
+// The day's long / short lines, with the ring in the laptop pop-up only (not in the day panel,
+// Nott, 30 Dec 2026). A fees-only day has just the Fees line.
+function sidesBlock(d, withRing = true) {
   const box = el('div', { className: 'day-sides' });
   const ring = donutModel(d.long, d.short);
-  if (ring) box.append(donutRing(ring, 56));
+  if (ring && withRing) box.append(donutRing(ring, 56));
   const lines = el('div', { className: 'day-lines' });
   for (const s of d.sides) lines.append(tipLine([sideLine(s), pnlSpan(signed(s.cents), signOf(s.cents))]));
   if (d.hasFees && (d.feeCents !== 0 || !ring)) {
@@ -171,7 +172,7 @@ function dayPanel(data, date, today) {
     return tile;
   }
   if (p.trades.length) {
-    tile.append(sidesBlock(daySides(data, date)));
+    tile.append(sidesBlock(daySides(data, date), false));
     const ul = el('ul', { className: 'cal-list' });
     for (const t of p.trades) {
       const li = el('li');
