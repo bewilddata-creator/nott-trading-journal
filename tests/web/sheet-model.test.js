@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sheetYears, matchesSearch, sheetRows, periodInvalid } from '../../web/js/sheet/model.js';
+import { sheetYears, matchesSearch, sheetRows, periodInvalid, QUICK_CHIPS, chipPatch, activeChip, tradeRow, tradeDetails } from '../../web/js/sheet/model.js';
 
 const T = (o) => ({
   id: 'x', status: 'closed', date_opened: '2026-12-01', date_sold: '2026-12-05', market: 'Gold', instrument: 'XAU',
@@ -187,4 +187,69 @@ test('signs come from the 2-decimal rounded value', () => {
   assert.equal(r.carrySign, '');
   assert.equal(r.net, '+10.00');
   assert.equal(r.netSign, 'pos');
+});
+
+const RESULTS = {
+  trades: [
+    T({ id: 'win', profit_loss: 40 }), T({ id: 'loss', profit_loss: -40 }), T({ id: 'flat', profit_loss: 0 }),
+    T({ id: 'eaten', profit_loss: 5 }), T({ id: 'open', status: 'open', date_sold: '', profit_loss: '' }),
+  ],
+  fees: [{ trade_id: 'eaten', amount: -10 }],
+};
+
+test('result filters on net P/L: wins above zero, losses below, open and flat in neither', () => {
+  assert.deepEqual(ids(RESULTS, { year: 2026, result: 'wins' }), ['win']);
+  assert.deepEqual(ids(RESULTS, { year: 2026, result: 'losses' }).sort(), ['eaten', 'loss']);
+  assert.equal(ids(RESULTS, { year: 2026, result: '' }).length, 5);
+});
+
+test('rows carry net in cents for the total', () => {
+  const byId = Object.fromEntries(sheetRows(RESULTS, { year: 2026 }).map((r) => [r.id, r.netCents]));
+  assert.deepEqual(byId, { win: 4000, loss: -4000, flat: 0, eaten: -500, open: null });
+});
+
+test('quick chips', () => {
+  assert.deepEqual(QUICK_CHIPS, ['All', 'Long', 'Short', 'Wins', 'Losses', 'Good', 'Medium', 'Bad']);
+  assert.deepEqual(chipPatch('All'), { type: '', result: '', grade: '' });
+  assert.deepEqual(chipPatch('Long'), { type: 'LONG' });
+  assert.deepEqual(chipPatch('Short'), { type: 'SHORT' });
+  assert.deepEqual(chipPatch('Wins'), { result: 'wins' });
+  assert.deepEqual(chipPatch('Losses'), { result: 'losses' });
+  assert.deepEqual(chipPatch('Good'), { grade: 'green' });
+  assert.deepEqual(chipPatch('Medium'), { grade: 'yellow' });
+  assert.deepEqual(chipPatch('Bad'), { grade: 'red' });
+});
+
+test('active chip is the first set one in chip order', () => {
+  assert.equal(activeChip({}), 'All');
+  assert.equal(activeChip({ type: '', result: '', grade: 'none' }), 'All');
+  assert.equal(activeChip({ type: 'SHORT' }), 'Short');
+  assert.equal(activeChip({ grade: 'red', result: 'wins' }), 'Wins');
+  assert.equal(activeChip({ type: 'LONG', result: 'losses', grade: 'green' }), 'Long');
+});
+
+test('trade details lists what the trade has and skips what it lacks', () => {
+  const data = {
+    trades: [], fees: [],
+    sizes: [{ trade_id: 'x', seq: 2, date: '2026-12-03', size: 500 }, { trade_id: 'x', seq: 1, date: '2026-12-01', size: 1000 }],
+  };
+  const row = tradeRow(T({ feeling_before: 'Calm', grade_note: 'Patient' }), data, '2026-12-30');
+  const list = tradeDetails(row);
+  const byLabel = Object.fromEntries(list.map(([label, text, sign]) => [label, [text, sign]]));
+  assert.deepEqual(byLabel['Net P&L'], ['+40.00', 'pos']);
+  assert.equal(byLabel.Sizes[0], '1 Dec 2026 · 1,000\n3 Dec 2026 · 500');
+  assert.equal(byLabel['Days held'][0], 'Held 4 days · opened 1 Dec, sold 5 Dec');
+  assert.equal(byLabel['Before going in'][0], 'Calm');
+  assert.equal(byLabel.Grade[0], 'Good');
+  assert.equal(byLabel['Grade note'][0], 'Patient');
+  assert.ok(!('During the position' in byLabel));
+  assert.ok(!('After closing' in byLabel));
+  assert.ok(!('Carry fees' in byLabel));
+});
+
+test('trade details of an open trade without sizes or grade', () => {
+  const row = tradeRow(T({ status: 'open', date_opened: '2026-12-30', date_sold: '', exit_price: '', profit_loss: '', grade: '' }), {}, '2026-12-30');
+  const labels = tradeDetails(row).map(([l]) => l);
+  for (const l of ['Sizes', 'Qty', 'Exit', 'Profit / loss', 'Net P&L', 'Grade']) assert.ok(!labels.includes(l), l);
+  assert.equal(tradeDetails(row).find(([l]) => l === 'Days held')[1], '0');
 });

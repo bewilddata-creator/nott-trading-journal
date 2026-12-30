@@ -1,4 +1,4 @@
-import { formatSigned, formatMin, formatNumber } from '../format.js';
+import { formatSigned, formatMin, formatNumber, toCents } from '../format.js';
 import { formatDateLong, daysBetween, MONTHS } from '../dates.js';
 import { isDateString } from '../trades/model.js';
 
@@ -104,6 +104,7 @@ function toRow(trade, sizes, fees, today) {
     carryFees: hasFees ? formatSigned(carry) : '',
     carrySign: hasFees ? sign(carry) : '',
     net: net === null ? '' : formatSigned(net),
+    netCents: net === null ? null : toCents(net),
     netSign: net === null ? '' : sign(net),
     before: trade.feeling_before,
     during: trade.feeling_during,
@@ -113,7 +114,53 @@ function toRow(trade, sizes, fees, today) {
   };
 }
 
-export function sheetRows(data, { period = 'year', year, month = '', from = '', to = '', search = '', market = '', instrument = '', grade = '', type = '' } = {}, today = '') {
+// One trade as a Sheet row, outside the list (the details sheet).
+export const tradeRow = (trade, data, today) => toRow(trade, (data && data.sizes) || [], (data && data.fees) || [], today);
+
+// The phone's quick chips, in the order shown. Each sets one filter; All clears the three.
+const CHIP_FILTERS = {
+  Long: ['type', 'LONG'], Short: ['type', 'SHORT'], Wins: ['result', 'wins'], Losses: ['result', 'losses'],
+  Good: ['grade', 'green'], Medium: ['grade', 'yellow'], Bad: ['grade', 'red'],
+};
+export const QUICK_CHIPS = ['All', ...Object.keys(CHIP_FILTERS)];
+
+export function chipPatch(chip) {
+  if (!CHIP_FILTERS[chip]) return { type: '', result: '', grade: '' };
+  const [key, value] = CHIP_FILTERS[chip];
+  return { [key]: value };
+}
+
+// The chips whose filter is set, in chip order.
+export const setChips = (state) => Object.entries(CHIP_FILTERS).filter(([, [key, value]]) => state[key] === value).map(([chip]) => chip);
+export const activeChip = (state) => setChips(state)[0] ?? 'All';
+
+export const GRADE_WORD = { green: 'Good', yellow: 'Medium', red: 'Bad' };
+
+// Every field of a row as [label, text, sign?], for the details sheet. Empty ones are left out.
+export function tradeDetails(r) {
+  const sizes = (r.sizeLines || []).map((l) => `${l.date} · ${l.size}`).join('\n');
+  return [
+    ['Total size', r.totalSize],
+    ['Sizes', r.qty >= 2 ? sizes : ''],
+    ['Qty', r.qty || ''],
+    ['Total coin', r.totalVol],
+    ['Profit / loss', r.pl, r.plSign],
+    ['Carry fees', r.carryFees, r.carrySign],
+    ['Net P&L', r.net, r.netSign],
+    ['Days held', r.held ? r.held.text : r.daysHeld],
+    ['Strategy', r.strategy],
+    ['Rule break?', r.ruleBreak],
+    ['Entry (avg)', r.entry],
+    ['Exit', r.exit],
+    ['Before going in', r.before],
+    ['During the position', r.during],
+    ['After closing', r.after],
+    ['Grade', GRADE_WORD[r.grade]],
+    ['Grade note', r.gradeNote],
+  ].filter(([, text]) => str(text) !== '').map(([label, text, sign]) => [label, str(text), ...(sign ? [sign] : [])]);
+}
+
+export function sheetRows(data, { period = 'year', year, month = '', from = '', to = '', search = '', market = '', instrument = '', grade = '', type = '', result = '' } = {}, today = '') {
   const trades = (data && data.trades) || [];
   const sizes = (data && data.sizes) || [];
   const fees = (data && data.fees) || [];
@@ -141,5 +188,8 @@ export function sheetRows(data, { period = 'year', year, month = '', from = '', 
   const closed = trades
     .filter((t) => t.status === 'closed' && passes(t) && inPeriod(str(t.date_sold)))
     .sort(compare('date_sold'));
-  return [...open, ...closed].map((t) => toRow(t, sizes, fees, today));
+  const rows = [...open, ...closed].map((t) => toRow(t, sizes, fees, today));
+  // Wins / Losses go by net P/L, so open and break-even trades are in neither.
+  if (!result) return rows;
+  return rows.filter((r) => r.netSign === (result === 'wins' ? 'pos' : 'neg'));
 }

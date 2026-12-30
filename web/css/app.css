@@ -14,8 +14,6 @@
   --red-tint: color-mix(in oklch, var(--red) 16%, #fff);
   --blue-tint: color-mix(in oklch, var(--blue) 16%, #fff);
   --orange-tint: color-mix(in oklch, var(--orange) 22%, #fff);
-  /* Grade cells in the Sheet (views/sheet.js sets them as a background). */
-  --grade-green: var(--green-tint); --grade-yellow: var(--orange-tint); --grade-red: var(--red-tint);
   --r: 22px; /* section corners */
   --shadow: 0 1px 2px rgba(24,32,52,.04), 0 10px 28px -14px rgba(24,32,52,.16);
   --spring: cubic-bezier(.3,1.45,.5,1);
@@ -219,7 +217,7 @@ input[inputmode] { font-weight: 700; text-align: right; }
 .three span { display: block; font-size: 13px; color: var(--ink2); }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .facts div { background: var(--soft); border-radius: 16px; padding: 10px 14px; min-width: 0; overflow-wrap: anywhere; }
-.facts span { display: block; font-size: 12px; color: var(--ink2); }
+.facts div > span { display: block; font-size: 12px; color: var(--ink2); }
 .facts b { font-weight: 700; }
 
 /* ---------- bottom sheet and toast (ui/kit.js) ---------- */
@@ -317,49 +315,6 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
 .pnl-pos { color: var(--green-ink); }
 .pnl-neg { color: var(--red-ink); }
 
-/* Sheet page */
-.sheet-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
-.sheet-filters .field { flex: 0 1 140px; min-width: 110px; }
-.sheet-filters .field.search-field { flex: 1 1 200px; }
-.sheet-filters [hidden] { display: none; }
-.sheet-count { margin: 12px 0 8px; }
-.tile.sheet { min-width: 0; }
-.sheet-scroll { overflow: auto; max-width: 100%; max-height: 70vh; border: 1px solid var(--hair2); border-radius: 14px; }
-.sheet-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; }
-.sheet-table th, .sheet-table td { padding: 6px 10px; border-bottom: 1px solid var(--hair2); text-align: left; vertical-align: top; background: var(--card); }
-.sheet-table th { position: sticky; top: 0; z-index: 2; background: var(--soft); font: 600 11px/16px var(--font); color: var(--ink2); white-space: nowrap; }
-.sheet-table th:nth-child(-n+3), .sheet-table td:nth-child(-n+3) { box-sizing: border-box; overflow: hidden; }
-.sheet-table th:nth-child(1), .sheet-table td:nth-child(1) { width: 150px; min-width: 150px; max-width: 150px; overflow-wrap: anywhere; }
-.sheet-table th:nth-child(2), .sheet-table td:nth-child(2) { width: 120px; min-width: 120px; max-width: 120px; }
-.sheet-table th:nth-child(3), .sheet-table td:nth-child(3) { width: 70px; min-width: 70px; max-width: 70px; }
-.sheet-table th:first-child, .sheet-table td:first-child { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--hair2); }
-.sheet-table th:first-child { z-index: 3; }
-@media (min-width: 700px) {
-  .sheet-table th:nth-child(2), .sheet-table td:nth-child(2) { position: sticky; left: 150px; z-index: 1; }
-  .sheet-table th:nth-child(3), .sheet-table td:nth-child(3) { position: sticky; left: 270px; z-index: 1; border-right: 1px solid var(--hair2); }
-  .sheet-table th:nth-child(2), .sheet-table th:nth-child(3) { z-index: 3; }
-  .sheet-table th:first-child, .sheet-table td:first-child { border-right: 0; }
-}
-.sheet-table tr.size-line td { color: var(--ink2); font-size: 12px; font-style: normal; }
-.sheet-table .fold { background: none; border: 0; padding: 0; margin: 0 2px 0 -4px; min-width: 24px; min-height: 24px; color: inherit; font: inherit; cursor: pointer; vertical-align: middle; }
-.sheet-table .num { text-align: right; white-space: nowrap; }
-.sheet-table .nowrap { white-space: nowrap; }
-.sheet-table .clip { min-width: 180px; max-width: 260px; }
-.sheet-table .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.sheet-table td.graded { color: var(--ink); font-weight: 600; }
-.sheet-table tr.is-open td { background: var(--soft); font-style: italic; }
-.sheet-table tr.is-open td.graded { font-style: normal; }
-.sheet-table tr.is-open td.pnl, .sheet-table tr.is-open td.name { font-style: normal; }
-.sheet-table td.pnl-pos { color: var(--green-ink); }
-.sheet-table td.pnl-neg { color: var(--red-ink); }
-/* Net is the figure that matters: bold, a little larger, on its own faint column. P/L and Carry fees are the working behind it. */
-.sheet-table th.net-col, .sheet-table td.net-col, .sheet-table tr.is-open td.net-col { background: var(--soft); border-left: 1px solid var(--hair2); border-right: 1px solid var(--hair2); }
-.sheet-table th.net-col { color: var(--ink); }
-.sheet-table td.net-col { font-weight: 700; font-size: 14px; padding-left: 14px; padding-right: 14px; }
-.sheet-table td.secondary { opacity: .7; font-size: 12px; }
-.sheet-table .sheet-empty { text-align: center; color: var(--ink2); padding: 24px; }
-.sheet-table a.button-link { color: var(--blue-ink); text-decoration: none; font: 600 12px/16px var(--font); }
-
 /* Settings page */
 .settings h3, .settings h4, .settings h5 { margin: 0; font: 600 11px/16px var(--font); }
 .settings .settings-section { color: var(--ink); margin-bottom: 8px; }
@@ -385,7 +340,6 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
 @media (max-width: 480px) {
   button:not(.link):not(.cal-day), select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 36px; }
   button.small { min-width: 36px; }
-  .sheet-table .fold { min-width: 36px; min-height: 36px; margin: 0 0 0 -8px; }
 }
 
 /* Settings: unsaved changes and the Save / Cancel bar (sticks to the bottom while scrolling). */
@@ -465,7 +419,6 @@ dialog.choice p { margin: 0 0 16px; }
 
   /* Every tap target is at least 36px (inline text links excepted). */
   button.small { min-height: 36px; min-width: 36px; }
-  .sheet-table .fold { min-width: 36px; min-height: 36px; margin: 0 0 0 -8px; }
 
   /* Top bar: coin, title with the save state under it, gear. */
   .topbar {
@@ -525,23 +478,6 @@ dialog.choice p { margin: 0 0 16px; }
 
   /* The sticky Save bars sit just above the floating bar and its raised +. */
   .settings-bar { bottom: calc(var(--tabbar-h) + 8px); padding-bottom: 12px; }
-}
-
-/* Sheet: the held-days marker after a name. */
-.sheet-table .held {
-  display: inline-flex; align-items: center; gap: 3px;
-  min-width: 0; padding: 0 2px; margin: 0;
-  border: 0; background: none; color: var(--ink2);
-  min-height: 0; border-radius: 0; box-shadow: none;
-  font: 600 11px/16px var(--font); letter-spacing: 0; text-transform: none;
-  vertical-align: baseline; white-space: nowrap;
-}
-.sheet-table .held-icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.sheet-table .held-days { text-decoration: underline dotted; text-underline-offset: 3px; }
-.sheet-table .held:hover, .sheet-table .held[aria-describedby] { color: var(--ink); }
-@media (max-width: 480px) {
-  /* A full-size tap target that does not make the row taller. */
-  .sheet-table .held { min-height: 36px; min-width: 36px; margin: -9px 0; justify-content: center; vertical-align: middle; }
 }
 
 @media (prefers-reduced-motion: reduce) {

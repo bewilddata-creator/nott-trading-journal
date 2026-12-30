@@ -1,12 +1,21 @@
-// Sheet page: the filter bar and a read-only table of trades.
-// The filter bar is built once per visit. Later data and filter changes only rebuild the
-// count line and the table body (and refresh select options in place), so typing in the
-// search box never loses focus or caret.
-import { sheetRows, sheetYears, periodInvalid } from '../sheet/model.js';
+// Sheet page. Laptop: the filters in a card and a read-only table of trades under it.
+// Phone (under 700px): search and quick chips that stay on top, the other filters in a bottom
+// sheet, and a list of trades; tapping one opens its details.
+// The filters are built once per visit (and again when the window crosses the two layouts). Later
+// data and filter changes only rebuild the count line and the rows (and refresh select options in
+// place), so typing in the search box never loses focus or caret.
+import {
+  sheetRows, sheetYears, periodInvalid, GRADE_WORD, QUICK_CHIPS, chipPatch, activeChip, setChips,
+} from '../sheet/model.js';
 import { listOptions } from '../trades/model.js';
 import { formatNumber } from '../format.js';
-import { el } from '../ui/dom.js';
+import { el, button } from '../ui/dom.js';
 import { attachTip, tipLine } from '../ui/tip.js';
+import { card, chips, pill, sideTag, sideTone, gradePillTone, openSheet, closeSheet } from '../ui/kit.js';
+import { watchCards, reducedMotion } from '../ui/motion.js';
+import { isPhone } from '../ui/layout.js';
+import { pnlSpan, signOf, signed } from '../ui/pnl.js';
+import { openTradeDetails } from './trade-details.js';
 import { svgEl } from './charts.js';
 
 const COLUMNS = [
@@ -16,21 +25,27 @@ const COLUMNS = [
 const NUMERIC = new Set([3, 4, 5, 6, 7, 8, 9, 12, 13]);
 const NET_COL = 7; // Net stands out: bold, its own faint column; P/L and Carry fees are secondary
 const PERIODS = [['year', 'Year'], ['month', 'Month'], ['range', 'Date range'], ['all', 'All time']];
-const GRADE_WORD = { green: 'Good', yellow: 'Medium', red: 'Bad' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const GRADES = [['', 'All'], ['green', 'Green'], ['yellow', 'Yellow'], ['red', 'Red'], ['none', 'No grade']];
-const TYPES = [['', 'All'], ['LONG', 'LONG'], ['SHORT', 'SHORT']];
+const GRADES = [['', 'All'], ['green', 'Good'], ['yellow', 'Medium'], ['red', 'Bad'], ['none', 'No grade']];
+const TYPES = [['', 'All'], ['LONG', 'Long'], ['SHORT', 'Short']];
+const PAGE = 30; // trades the phone list adds at a time
+const SLIDE_STEP_MS = 35;
+const SLIDE_MAX = 16; // rows after this one start together
 
 let v = null; // the mounted view
 const openIds = new Set(); // trade ids whose sizes are unfolded; kept across refreshes
 
-export function renderSheet(root, { data, today, state, setState }) {
-  if (!v || v.root !== root || !v.bar.isConnected) build(root);
+export function renderSheet(root, { data, today, state, setState, animate = false }) {
+  const phone = isPhone();
+  const fresh = !v || v.root !== root || v.phone !== phone || !v.page.isConnected;
+  if (fresh) build(root, phone);
   v.data = data;
   v.today = today;
   v.state = state;
   v.setState = setState;
-  refresh();
+  const slide = fresh && animate && !reducedMotion();
+  refresh(slide);
+  if (fresh && !phone) watchCards(root, animate);
 }
 
 const distinct = (arr) => [...new Set(arr.filter((s) => typeof s === 'string' && s !== ''))];
@@ -54,11 +69,15 @@ function fillOptions(select, options, selected) {
 
 function labelled(text, control) {
   const wrap = el('div', { className: 'field' });
-  wrap.append(el('label', {}, text), control);
+  const label = el('label', {}, text);
+  wrap.append(label, control);
+  control.id ||= `sheet-${text.toLowerCase()}`;
+  label.htmlFor = control.id;
   return wrap;
 }
 
-function build(root) {
+// Every filter control, the same on both layouts.
+function controls() {
   const mk = (onchange) => {
     const s = el('select');
     s.onchange = () => onchange(s.value);
@@ -87,35 +106,109 @@ function build(root) {
   search.setAttribute('aria-label', 'Search trades');
   search.oninput = () => v.setState({ search: search.value });
 
-  const bar = el('div', { className: 'sheet-filters' });
-  bar.append(
+  const period = [
     labelled('Period', sel.period), labelled('Year', sel.year), labelled('Month', sel.month),
-    labelled('From', fromIn), labelled('To', toIn), labelled('Search', search), labelled('Market', sel.market),
-    labelled('Name', sel.instrument), labelled('Grade', sel.grade), labelled('Type', sel.type),
-  );
-  const fields = { year: sel.year.parentNode, month: sel.month.parentNode, from: fromIn.parentNode, to: toIn.parentNode };
-  fields.year.className = fields.month.className = fields.from.className = fields.to.className = 'field';
-  search.parentNode.classList.add('search-field');
+    labelled('From', fromIn), labelled('To', toIn),
+  ];
+  const fields = { year: period[1], month: period[2], from: period[3], to: period[4] };
+  const what = [labelled('Market', sel.market), labelled('Name', sel.instrument), labelled('Grade', sel.grade)];
+  return { sel, fields, fromIn, toIn, search, period, what };
+}
 
-  const count = el('p', { className: 'sheet-count hint' });
+function build(root, phone) {
+  if (v?.filtersOpen) closeSheet({ byRoute: true }); // the other layout has no use for it
+  const c = controls();
+  v = { ...c, root, phone, data: null, today: '', state: null, setState: null };
+  if (phone) buildPhone(c);
+  else buildLaptop(c);
+  root.replaceChildren(v.page);
+}
+
+function buildLaptop({ sel, search, period, what }) {
+  const searchField = labelled('Search', search);
+  searchField.classList.add('search-field');
+  const bar = el('div', { className: 'sheet-filters' });
+  bar.append(...period, searchField, ...what, labelled('Type', sel.type));
+  const filters = card({ className: 'sheet-filter-card' });
+  filters.append(bar);
+
+  const hello = el('div', { className: 'hello' });
+  hello.append(el('h1', {}, 'Sheet'), el('p', {}, 'Every trade in one table. Scroll sideways for the rest of the columns.'));
+
   const tbody = el('tbody');
   const thead = el('thead');
   const hr = el('tr');
-  COLUMNS.forEach((c, i) => hr.append(el('th', { scope: 'col', className: (NUMERIC.has(i) ? 'num' : '') + (i === NET_COL ? ' net-col' : '') }, c)));
+  COLUMNS.forEach((col, i) => hr.append(el('th', { scope: 'col', className: (NUMERIC.has(i) ? 'num' : '') + (i === NET_COL ? ' net-col' : '') }, col)));
   thead.append(hr);
   const table = el('table', { className: 'sheet-table' });
   table.append(thead, tbody);
   const box = el('div', { className: 'sheet-scroll' });
   box.append(table);
 
-  const tile = el('section', { className: 'tile sheet' });
-  tile.append(el('h2', {}, 'Sheet'), bar, count, box);
-  root.replaceChildren(tile);
-  v = { root, bar, sel, fields, fromIn, toIn, search, count, tbody, data: null, today: '', state: null, setState: null };
+  const trades = card({ title: 'Trades', className: 'sheet-trades' });
+  const count = el('small', { className: 'sheet-count', 'aria-live': 'polite' });
+  trades.querySelector('h2').append(count);
+  trades.append(box);
+
+  const page = el('div', { className: 'sheet-page' });
+  page.append(hello, filters, trades);
+  Object.assign(v, { page, count, tbody });
 }
 
-function refresh() {
-  const { data, state, sel } = v;
+function buildPhone({ search, period, what }) {
+  search.placeholder = 'Search name, strategy';
+  const filtersBtn = button('Filters', 'btn', () => {
+    const title = el('h2', { id: 'bsheet-title' }, 'Filters');
+    const bar = el('div', { className: 'sheet-filters' });
+    bar.append(...period, ...what);
+    v.filtersOpen = true;
+    openSheet([title, bar, button('Done', 'btn pri wide', () => closeSheet())], { onClose: () => { v.filtersOpen = false; } });
+  });
+  const top = el('div', { className: 'sheet-search' });
+  top.append(search, filtersBtn);
+  const quick = chips(QUICK_CHIPS, 'All', (chip) => v.setState(chipPatch(chip)));
+  const stick = el('div', { className: 'sheet-stick' });
+  stick.append(top, quick);
+
+  const count = el('p', { className: 'sheet-count', 'aria-live': 'polite' });
+  const list = el('ul', { className: 'list' });
+  const more = button('', 'btn sm wide', () => {
+    v.limit += PAGE;
+    refresh();
+  });
+  // Not a .card: a card this tall would never come far enough into view to show.
+  const box = el('div', { className: 'sheet-list' });
+  box.append(list, more);
+
+  const page = el('div', { className: 'sheet-page' });
+  page.append(stick, count, box);
+  Object.assign(v, { page, count, list, more, quick, limit: PAGE, filterKey: '' });
+}
+
+// The count and the total net of what is listed (open trades have none).
+function fillCount(rows) {
+  if (periodInvalid(v.state)) {
+    v.count.textContent = 'From is after To';
+    return;
+  }
+  const total = rows.reduce((sum, r) => sum + (r.netCents ?? 0), 0);
+  const parts = [`${formatNumber(rows.length, 0)} ${rows.length === 1 ? 'trade' : 'trades'} · `, pnlSpan(signed(total), signOf(total))];
+  if (v.phone) {
+    // Only one chip can look pressed, so the line names the filters when there are more.
+    const names = setChips(v.state);
+    if (v.state.grade === 'none') names.push('No grade');
+    if (names.length > 1 || v.state.grade === 'none') parts.push(` · ${names.join(', ')}`);
+  }
+  v.count.replaceChildren(...parts);
+}
+
+function slideIn(node, i) {
+  node.classList.add('slide');
+  node.style.animationDelay = `${Math.min(i, SLIDE_MAX) * SLIDE_STEP_MS}ms`;
+}
+
+function refresh(slide = false) {
+  const { data, state, sel, phone } = v;
   const period = state.period || 'year';
   fillOptions(sel.period, PERIODS, period);
   v.fields.year.hidden = !(period === 'year' || period === 'month');
@@ -132,10 +225,14 @@ function refresh() {
   fillOptions(sel.month, [...MONTHS.map((m, i) => [String(i + 1), m])], state.month === '' ? '' : String(state.month));
   if (v.search.value !== state.search) v.search.value = state.search;
 
-  const rows = sheetRows(data, state, v.today);
-  v.count.textContent = periodInvalid(state)
-    ? 'From is after To'
-    : `${formatNumber(rows.length, 0)} ${rows.length === 1 ? 'trade' : 'trades'}`;
+  // Wins / Losses is the phone's filter alone: the laptop has no control that would show it.
+  const rows = sheetRows(data, phone ? state : { ...state, result: '' }, v.today);
+  fillCount(rows);
+  if (phone) fillList(rows, slide);
+  else fillTable(rows, slide);
+}
+
+function fillTable(rows, slide) {
   if (rows.length === 0) {
     const td = el('td', { colSpan: COLUMNS.length, className: 'sheet-empty' }, 'No trades match');
     const tr = el('tr');
@@ -143,7 +240,41 @@ function refresh() {
     v.tbody.replaceChildren(tr);
     return;
   }
-  v.tbody.replaceChildren(...rows.flatMap((r) => (openIds.has(r.id) && r.qty >= 2 ? [rowEl(r), ...sizeLineEls(r)] : [rowEl(r)])));
+  const trs = rows.flatMap((r) => (openIds.has(r.id) && r.qty >= 2 ? [rowEl(r), ...sizeLineEls(r)] : [rowEl(r)]));
+  if (slide) trs.forEach(slideIn);
+  v.tbody.replaceChildren(...trs);
+}
+
+function fillList(rows, slide) {
+  const chip = activeChip(v.state);
+  [...v.quick.children].forEach((b, i) => b.setAttribute('aria-pressed', String(QUICK_CHIPS[i] === chip)));
+  // A change of filter starts the list from the top again.
+  const key = JSON.stringify(v.state);
+  if (key !== v.filterKey) v.limit = PAGE;
+  v.filterKey = key;
+
+  const items = rows.slice(0, v.limit).map((r, i) => {
+    const b = button('', 'li', () => openTradeDetails(r.trade, v.data, v.today));
+    b.dataset.id = String(r.id);
+    const name = el('span', { className: 'nm' }, String(r.name ?? ''));
+    const when = r.status === 'open' ? 'Open' : r.dateSold;
+    name.append(el('small', {}, [when, r.strategy, GRADE_WORD[r.grade]].filter(Boolean).join(' · ')));
+    const end = el('span', { className: 'end' });
+    if (r.net) end.append(pnlSpan(r.net, r.netSign));
+    b.append(sideTag(String(r.type ?? '').toUpperCase()), name, end);
+    const li = el('li');
+    li.append(b);
+    if (slide) slideIn(li, i);
+    return li;
+  });
+  if (!items.length) items.push(el('li', { className: 'sheet-empty' }, 'No trades match'));
+  // New rows replace the old ones: a focused row keeps the focus on its successor.
+  const focused = v.list.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  v.list.replaceChildren(...items);
+  if (focused) v.list.querySelector(`button[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  const left = rows.length - items.length;
+  v.more.hidden = left <= 0;
+  v.more.textContent = `Show ${Math.min(PAGE, left)} more`;
 }
 
 function textCell(text, className = '') {
@@ -165,13 +296,12 @@ function pnlCell(text, sign, extra = '') {
   return textCell(text, 'num pnl' + (sign === 'pos' ? ' pnl-pos' : sign === 'neg' ? ' pnl-neg' : '') + (extra ? ` ${extra}` : ''));
 }
 
+// The grade's pill; a note, when there is one, is what the pill says.
 function gradeCell(r) {
   const td = el('td', { className: 'clip grade-cell' });
   if (!GRADE_WORD[r.grade]) return td;
   const text = r.gradeNote ? String(r.gradeNote) : GRADE_WORD[r.grade];
-  td.classList.add('graded');
-  td.style.background = `var(--grade-${r.grade})`;
-  const inner = el('div', { className: 'clamp' }, text);
+  const inner = el('div', { className: `clamp pill ${gradePillTone(r.grade)}` }, text);
   inner.title = text;
   td.append(inner);
   return td;
@@ -218,12 +348,20 @@ function sizeLineEls(r) {
   });
 }
 
+function typeCell(type) {
+  const td = el('td');
+  const tone = sideTone(type);
+  if (tone) td.append(pill(tone === 'lg' ? 'Long' : 'Short', tone === 'lg' ? 'b' : 'o'));
+  else td.textContent = type ?? '';
+  return td;
+}
+
 function rowEl(r) {
   const tr = el('tr', { className: r.status === 'open' ? 'is-open' : '' });
   const edit = el('td', {});
-  edit.append(el('a', { className: 'button-link', href: `#/trades/${encodeURIComponent(r.id)}` }, 'Edit'));
+  edit.append(el('a', { className: 'btn sm', href: `#/trades/${encodeURIComponent(r.id)}` }, 'Edit'));
   tr.append(
-    nameCell(r), textCell(r.dateSold, 'nowrap'), textCell(r.type), textCell(r.totalSize, 'num'), textCell(r.qty, 'num'),
+    nameCell(r), textCell(r.dateSold, 'nowrap'), typeCell(r.type), textCell(r.totalSize, 'num'), textCell(r.qty, 'num'),
     textCell(r.totalVol, 'num'), textCell(r.daysHeld, 'num'),
     pnlCell(r.net, r.netSign, 'net-col'), pnlCell(r.pl, r.plSign, 'secondary'), pnlCell(r.carryFees, r.carrySign, 'secondary'),
     textCell(r.strategy), textCell(r.ruleBreak), textCell(r.entry, 'num'), textCell(r.exit, 'num'),

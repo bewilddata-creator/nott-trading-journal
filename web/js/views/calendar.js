@@ -22,6 +22,7 @@ import { watchCards, reducedMotion } from '../ui/motion.js';
 import { isPhone } from '../ui/layout.js';
 import { shortAmount } from '../analytics/phone-dash.js';
 import { donutModel, donutRing, dailyBars, barStrip, countPnl } from './dashboard-cards.js';
+import { openTradeDetails } from './trade-details.js';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const NOTHING = 'Nothing logged on this day';
@@ -304,7 +305,8 @@ function dayTip(data, date) {
   return box;
 }
 
-// The day: its total, the trades (each opens the trade), Long / Short / Fees and the fee entries.
+// The day: its total, the trades (each opens the trade; on the phone its details first),
+// Long / Short / Fees and the fee entries.
 function dayPanel(data, date, today, phone) {
   const p = dayPanelModel(data, date, today);
   const c = card({ title: p.title, side: p.count, className: 'cal-panel' });
@@ -316,7 +318,10 @@ function dayPanel(data, date, today, phone) {
   if (p.trades.length) {
     const ul = el('ul', { className: 'dash-latest-list' });
     for (const t of p.trades) {
-      const a = keyed(el('a', { href: t.href, className: 'dash-latest-row' }), `edit-trade:${t.id}`);
+      // The phone shows the details first; the laptop opens the trade.
+      const a = keyed(phone
+        ? button('', 'dash-latest-row', () => openTradeDetails(data.trades.find((x) => x.id === t.id), data, today))
+        : el('a', { href: t.href, className: 'dash-latest-row' }), `edit-trade:${t.id}`);
       const name = el('span', { className: 'nm dash-label' }, t.name);
       if (t.sub) name.append(el('small', {}, t.sub));
       const figure = pnlSpan(t.pl, t.plSign);

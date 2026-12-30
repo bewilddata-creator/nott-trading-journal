@@ -16,6 +16,7 @@ import { keyed } from '../ui/focus.js';
 import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { card, chips, sideTag, gradePill } from '../ui/kit.js';
 import { startCard } from '../ui/motion.js';
+import { openTradeDetails } from './trade-details.js';
 import { el, button } from '../ui/dom.js';
 
 const PERIOD_NAMES = { today: 'Today', week: 'This week', month: 'This month', year: 'This year' };
@@ -244,8 +245,7 @@ function latestCard(ctx) {
     const ul = el('ul', { className: 'dash-latest-list' });
     for (const r of rows) {
       const trade = ctx.data.trades.find((t) => t.id === r.id);
-      // A details sheet takes this over later; for now the row opens the trade.
-      const a = keyed(el('a', { href: `#/trades/${encodeURIComponent(r.id)}`, className: 'dash-latest-row' }), `latest:${r.id}`);
+      const a = keyed(button('', 'dash-latest-row', () => openTradeDetails(trade, ctx.data, ctx.today)), `latest:${r.id}`);
       const name = el('span', { className: 'nm dash-label' }, r.name);
       name.append(el('small', {}, trade.strategy ? `${r.date} · ${trade.strategy}` : r.date));
       const end = el('span', { className: 'end' });

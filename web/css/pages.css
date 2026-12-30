@@ -260,3 +260,84 @@
   .bsheet .fee-actions .btn:not(.pri) { flex: 1; }
   .bsheet .fee-actions .saved { display: none; }
 }
+
+/* ---------- Sheet ---------- */
+.sheet-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sheet-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.sheet-filters .field { flex: 0 1 130px; min-width: 110px; margin: 0; }
+.sheet-filters .field.search-field { flex: 1 1 180px; }
+.sheet-trades { overflow: hidden; padding-bottom: 0; }
+.sheet-count b, .sheet-count .pnl { font-weight: 800; }
+.sheet-scroll { overflow: auto; max-height: 70vh; margin: 0 -20px; }
+.sheet-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 14px; }
+.sheet-table th, .sheet-table td { padding: 11px 14px; border-top: 1px solid var(--hair); text-align: left; vertical-align: top; white-space: nowrap; background: var(--card); }
+.sheet-table th { position: sticky; top: 0; z-index: 2; border-top: 0; box-shadow: inset 0 -1px 0 var(--hair2); font-size: 12px; font-weight: 700; color: var(--ink3); padding-top: 10px; padding-bottom: 10px; }
+.sheet-table tbody tr:first-child td { border-top: 0; }
+.sheet-table tbody tr:hover td { background: var(--soft); }
+.sheet-table th:nth-child(-n+3), .sheet-table td:nth-child(-n+3) { box-sizing: border-box; overflow: hidden; }
+.sheet-table th:nth-child(1), .sheet-table td:nth-child(1) { width: 160px; min-width: 160px; max-width: 160px; white-space: normal; overflow-wrap: anywhere; }
+.sheet-table th:nth-child(2), .sheet-table td:nth-child(2) { width: 120px; min-width: 120px; max-width: 120px; }
+.sheet-table th:nth-child(3), .sheet-table td:nth-child(3) { width: 84px; min-width: 84px; max-width: 84px; }
+/* Name, date and type stay while the rest scrolls sideways. */
+.sheet-table th:first-child, .sheet-table td:first-child { position: sticky; left: 0; z-index: 1; }
+.sheet-table th:nth-child(2), .sheet-table td:nth-child(2) { position: sticky; left: 160px; z-index: 1; }
+.sheet-table th:nth-child(3), .sheet-table td:nth-child(3) { position: sticky; left: 280px; z-index: 1; border-right: 1px solid var(--hair2); }
+.sheet-table th:nth-child(-n+3) { z-index: 3; }
+.sheet-table td:first-child { font-weight: 700; }
+.sheet-table tr.size-line td { color: var(--ink2); font-size: 12px; }
+.sheet-table .fold { background: none; border: 0; box-shadow: none; padding: 0; margin: 0 2px 0 -6px; min-width: 24px; min-height: 0; color: inherit; font: inherit; vertical-align: baseline; }
+.sheet-table .num { text-align: right; font-weight: 600; }
+.sheet-table th.num { font-weight: 700; }
+.sheet-table .clip { min-width: 200px; max-width: 280px; white-space: normal; }
+.sheet-table .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet-table .grade-cell .pill { border-radius: 12px; }
+.sheet-table tr.is-open td { background: var(--soft); font-style: italic; }
+.sheet-table tr.is-open td.pnl, .sheet-table tr.is-open td.name, .sheet-table tr.is-open td.grade-cell { font-style: normal; }
+.sheet-table td.pnl-pos { color: var(--green-ink); }
+.sheet-table td.pnl-neg { color: var(--red-ink); }
+/* Net is the figure that matters: bold, on its own faint column. P/L and Carry fees are the working behind it. */
+.sheet-table th.net-col, .sheet-table td.net-col { background: var(--soft); border-left: 1px solid var(--hair); border-right: 1px solid var(--hair); }
+.sheet-table th.net-col { color: var(--ink); }
+.sheet-table td.net-col { font-weight: 800; }
+.sheet-table td.secondary { opacity: .7; font-size: 12px; }
+.sheet-table .sheet-empty { text-align: center; color: var(--ink2); padding: 28px; }
+.sheet-table td .btn.sm { min-height: 28px; margin: -4px 0; }
+.sheet-table tr.slide, .sheet-list li.slide { animation: row-slide .5s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes row-slide { from { opacity: 0; transform: translateX(-14px); } }
+
+/* The held-days marker after a name; its pop-up gives the dates. */
+.sheet-table .held { display: inline-flex; align-items: center; gap: 3px; min-width: 0; min-height: 0; padding: 0 2px; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink2); font: 600 11px/16px var(--font); vertical-align: baseline; white-space: nowrap; }
+.sheet-table .held-icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.sheet-table .held-days { text-decoration: underline dotted; text-underline-offset: 3px; }
+.sheet-table .held:hover, .sheet-table .held[aria-describedby] { color: var(--ink); }
+
+/* Phone: search and chips stay under the top bar; the list is a card surface of its own. */
+.sheet-stick { position: sticky; top: calc(56px + env(safe-area-inset-top, 0px)); z-index: 9; display: flex; flex-direction: column; gap: 8px; margin: 0 -16px; padding: 4px 16px 8px; background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: saturate(1.6) blur(18px); -webkit-backdrop-filter: saturate(1.6) blur(18px); }
+.sheet-stick .chips { margin: 0 -16px; padding: 2px 16px; }
+.sheet-search { display: flex; gap: 8px; }
+.sheet-search input { flex: 1; background-color: #fff; border-color: var(--hair2); }
+.sheet-search .btn { flex: none; min-height: 44px; padding: 0 16px; }
+.sheet-list { background: var(--card); border: 1px solid var(--hair); border-radius: var(--r); box-shadow: var(--shadow); padding: 8px 18px; }
+.sheet-list ul { list-style: none; margin: 0; padding: 0; }
+.sheet-list li.sheet-empty { display: block; padding: 18px 0; color: var(--ink2); text-align: center; }
+.sheet-list .nm { overflow-wrap: anywhere; }
+.sheet-list > .btn { margin: 8px 0; }
+@media (max-width: 699.98px) {
+  .sheet-page { gap: 12px; }
+  .sheet-count { margin: 0 2px; color: var(--ink2); }
+}
+
+/* The Filters sheet: two to a row. */
+.bsheet .sheet-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bsheet .sheet-filters .field { min-width: 0; }
+
+/* ---------- a trade's details (views/trade-details.js) ---------- */
+.detail-name { min-width: 0; overflow-wrap: anywhere; }
+.detail-net { margin-left: auto; white-space: nowrap; }
+.facts div.wide { grid-column: 1 / -1; }
+.facts b { white-space: pre-wrap; }
+.detail-actions { display: flex; gap: 10px; }
+.detail-actions .btn { flex: 1; }
+/* Phone rows that open the details are buttons, drawn like the links they replace. */
+button.dash-latest-row { width: calc(100% + 16px); border: 0; background: none; box-shadow: none; font: inherit; line-height: inherit; text-align: left; }
+button.dash-latest-row:hover { background: var(--soft); }
