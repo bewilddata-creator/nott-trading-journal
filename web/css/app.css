@@ -266,11 +266,6 @@ input[data-sign="neg"] { color: #E8C08A; border-color: var(--pnl-negative); back
 
 @media (max-width: 480px) {
   #app { padding: 12px; }
-  .nav a, .settings-link { padding: 6px 8px; }
-  /* Two rows on a phone (Nott, 29 Dec 2026): Dashboard, Calendar / Trade logging, Fee logging, Sheet.
-     The empty full-width ::before sits between the 2nd and 3rd links and forces the break. */
-  .nav::before { content: ""; flex-basis: 100%; order: 1; }
-  .nav a:nth-child(n+3) { order: 2; }
 }
 
 /* Sheet page */
@@ -538,7 +533,6 @@ circle.donut-neg { stroke: var(--pnl-negative); }
   /* Calendar days keep their own (taller) min-height. */
   button:not(.link):not(.cal-day), select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 36px; }
   button.small, .cal-nav { min-width: 36px; }
-  .nav a, .settings-link { display: inline-flex; align-items: center; min-height: 36px; }
   .sheet-table .fold { min-width: 36px; min-height: 36px; margin: 0 0 0 -8px; }
 }
 
@@ -564,3 +558,81 @@ dialog.choice {
 dialog.choice::backdrop { background: rgb(0 0 0 / .55); }
 dialog.choice p { margin: 0 0 16px; }
 .choice-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* viewport-fit=cover (index.html): keep clear of the notch and the home indicator. All insets are
+   0 on screens without them, so nothing changes there. */
+#app {
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+}
+.trade-form .form-actions, .settings-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+
+/* Phone menu (Nott, 30 Dec 2026): a bottom bar with a raised + for a new trade, and a gear menu in
+   the header, in place of the top links and account controls. */
+.tabbar, .gear, .account-menu { display: none; }
+@media (max-width: 480px) {
+  :root { --tabbar-h: calc(56px + env(safe-area-inset-bottom, 0px)); }
+  /* Keeps a focused field or a scrolled-to row out from under the bar. */
+  html { scroll-padding-bottom: calc(var(--tabbar-h) + 24px); }
+  #app {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+    padding-right: 12px;
+    padding-bottom: calc(var(--tabbar-h) + 28px);
+    padding-left: 12px;
+  }
+
+  .topbar { position: relative; column-gap: 8px; }
+  .nav, .account > .email, .account > .settings-link, .account > button { display: none; }
+  .account { flex: 1 1 0; justify-content: flex-end; text-align: right; }
+  .gear { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; }
+  .gear[data-active="true"] { color: var(--primary); border-color: var(--primary); }
+  .gear .icon { width: 20px; height: 20px; }
+  .account-menu {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 20;
+    display: grid; gap: 4px; min-width: 200px; max-width: 100%; padding: 8px;
+    background: var(--surface); border: 1px solid var(--outline); border-radius: 8px;
+    box-shadow: 0 12px 24px rgba(0, 0, 0, .45);
+  }
+  .account-menu[hidden] { display: none; }
+  .menu-email { padding: 4px 8px; font: 500 11px/16px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .menu-item {
+    display: flex; align-items: center; min-height: 44px; padding: 0 8px;
+    font: 500 12px/16px var(--mono); letter-spacing: .4px; text-transform: uppercase; text-align: left;
+    color: var(--text); text-decoration: none; background: none; border: 1px solid transparent; border-radius: 4px;
+  }
+  .menu-item[aria-current="page"] { color: var(--on-primary-container); background: var(--primary-container); border-color: var(--outline); }
+
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: var(--tabbar-h); padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: rgba(36, 40, 46, .96); /* --surface-subtle */
+    border-top: 1px solid var(--outline);
+  }
+  .tab {
+    position: relative; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font: 500 10px/14px Inter, system-ui, sans-serif; color: var(--muted); text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tab[aria-current="page"] { color: var(--primary); }
+  .icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tab .icon { width: 22px; height: 22px; }
+  .tab-plus { justify-content: flex-end; padding-bottom: 4px; }
+  .tab-circle {
+    position: absolute; top: -23px; left: 50%; transform: translateX(-50%); /* -22px past the 1px border */
+    display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%;
+    background: var(--primary); color: #10262B;
+    box-shadow: 0 0 0 4px var(--bg), 0 4px 18px 4px rgba(95, 212, 230, .35);
+  }
+  .tab .icon-plus { width: 26px; height: 26px; stroke-width: 2.4; }
+  .tab-plus[aria-current="page"] .tab-circle {
+    box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--primary), 0 4px 18px 6px rgba(95, 212, 230, .35);
+  }
+
+  /* The sticky Save bars sit on top of the menu; the extra room at their foot keeps their buttons
+     clear of the raised +. */
+  .trade-form .form-actions, .settings-bar { bottom: var(--tabbar-h); padding-bottom: 30px; }
+}
