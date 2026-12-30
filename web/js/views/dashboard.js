@@ -120,8 +120,8 @@ function slideThumb(group, from, to) {
   placeThumb(group);
 }
 
-// Laptop head: the period switch on the left stays under the header while the page scrolls;
-// the page title sits on the right of the same row (Nott, 30 Dec 2026).
+// Laptop head: the page title, then the period switch under it on the left; only the switch
+// stays under the header while the page scrolls (Nott, 30 Dec 2026).
 function head(sub, switcher) {
   const bar = el('div', { className: 'dash-bar' });
   bar.append(switcher);
@@ -129,7 +129,7 @@ function head(sub, switcher) {
   const words = el('div');
   words.append(el('h1', {}, 'Dashboard'), sub);
   title.append(words);
-  return [bar, title];
+  return [title, bar];
 }
 
 function periodSwitch(period, today, data, state, setState, phone) {
