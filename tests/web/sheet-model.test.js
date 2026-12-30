@@ -208,24 +208,26 @@ test('rows carry net in cents for the total', () => {
   assert.deepEqual(byId, { win: 4000, loss: -4000, flat: 0, eaten: -500, open: null });
 });
 
-test('quick chips', () => {
+test('quick chips are single-select: each sets its own filter and clears the other two', () => {
   assert.deepEqual(QUICK_CHIPS, ['All', 'Long', 'Short', 'Wins', 'Losses', 'Good', 'Medium', 'Bad']);
-  assert.deepEqual(chipPatch('All'), { type: '', result: '', grade: '' });
-  assert.deepEqual(chipPatch('Long'), { type: 'LONG' });
-  assert.deepEqual(chipPatch('Short'), { type: 'SHORT' });
-  assert.deepEqual(chipPatch('Wins'), { result: 'wins' });
-  assert.deepEqual(chipPatch('Losses'), { result: 'losses' });
-  assert.deepEqual(chipPatch('Good'), { grade: 'green' });
-  assert.deepEqual(chipPatch('Medium'), { grade: 'yellow' });
-  assert.deepEqual(chipPatch('Bad'), { grade: 'red' });
+  const none = { type: '', result: '', grade: '' };
+  assert.deepEqual(chipPatch('All'), none);
+  assert.deepEqual(chipPatch('Long'), { ...none, type: 'LONG' });
+  assert.deepEqual(chipPatch('Short'), { ...none, type: 'SHORT' });
+  assert.deepEqual(chipPatch('Wins'), { ...none, result: 'wins' });
+  assert.deepEqual(chipPatch('Losses'), { ...none, result: 'losses' });
+  assert.deepEqual(chipPatch('Good'), { ...none, grade: 'green' });
+  assert.deepEqual(chipPatch('Medium'), { ...none, grade: 'yellow' });
+  assert.deepEqual(chipPatch('Bad'), { ...none, grade: 'red' });
 });
 
-test('active chip is the first set one in chip order', () => {
+test('active chip is the one that matches the filters exactly', () => {
   assert.equal(activeChip({}), 'All');
-  assert.equal(activeChip({ type: '', result: '', grade: 'none' }), 'All');
+  assert.equal(activeChip({ type: '', result: '', grade: '' }), 'All');
   assert.equal(activeChip({ type: 'SHORT' }), 'Short');
-  assert.equal(activeChip({ grade: 'red', result: 'wins' }), 'Wins');
-  assert.equal(activeChip({ type: 'LONG', result: 'losses', grade: 'green' }), 'Long');
+  assert.equal(activeChip({ result: 'losses' }), 'Losses');
+  assert.equal(activeChip({ type: 'LONG', grade: 'green' }), null);
+  assert.equal(activeChip({ grade: 'none' }), null);
 });
 
 test('trade details lists what the trade has and skips what it lacks', () => {

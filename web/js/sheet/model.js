@@ -117,7 +117,8 @@ function toRow(trade, sizes, fees, today) {
 // One trade as a Sheet row, outside the list (the details sheet).
 export const tradeRow = (trade, data, today) => toRow(trade, (data && data.sizes) || [], (data && data.fees) || [], today);
 
-// The phone's quick chips, in the order shown. Each sets one filter; All clears the three.
+// The phone's quick chips, in the order shown. One at a time: each sets its own filter and clears
+// the other two; All clears all three.
 const CHIP_FILTERS = {
   Long: ['type', 'LONG'], Short: ['type', 'SHORT'], Wins: ['result', 'wins'], Losses: ['result', 'losses'],
   Good: ['grade', 'green'], Medium: ['grade', 'yellow'], Bad: ['grade', 'red'],
@@ -125,14 +126,20 @@ const CHIP_FILTERS = {
 export const QUICK_CHIPS = ['All', ...Object.keys(CHIP_FILTERS)];
 
 export function chipPatch(chip) {
-  if (!CHIP_FILTERS[chip]) return { type: '', result: '', grade: '' };
-  const [key, value] = CHIP_FILTERS[chip];
-  return { [key]: value };
+  const patch = { type: '', result: '', grade: '' };
+  if (CHIP_FILTERS[chip]) patch[CHIP_FILTERS[chip][0]] = CHIP_FILTERS[chip][1];
+  return patch;
 }
 
 // The chips whose filter is set, in chip order.
 export const setChips = (state) => Object.entries(CHIP_FILTERS).filter(([, [key, value]]) => state[key] === value).map(([chip]) => chip);
-export const activeChip = (state) => setChips(state)[0] ?? 'All';
+
+// The chip that says exactly what is filtered, or null when none does (the Filters sheet can set
+// 'No grade', or a grade on top of a type).
+export function activeChip(state) {
+  const match = QUICK_CHIPS.find((chip) => Object.entries(chipPatch(chip)).every(([key, value]) => (state[key] || '') === value));
+  return match ?? null;
+}
 
 export const GRADE_WORD = { green: 'Good', yellow: 'Medium', red: 'Bad' };
 

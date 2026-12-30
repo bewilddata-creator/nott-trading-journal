@@ -166,7 +166,8 @@ function buildPhone({ search, period, what }) {
   });
   const top = el('div', { className: 'sheet-search' });
   top.append(search, filtersBtn);
-  const quick = chips(QUICK_CHIPS, 'All', (chip) => v.setState(chipPatch(chip)));
+  // Tapping the pressed chip again goes back to All.
+  const quick = chips(QUICK_CHIPS, 'All', (chip) => v.setState(chipPatch(chip === activeChip(v.state) ? 'All' : chip)));
   const stick = el('div', { className: 'sheet-stick' });
   stick.append(top, quick);
 
@@ -194,10 +195,12 @@ function fillCount(rows) {
   const total = rows.reduce((sum, r) => sum + (r.netCents ?? 0), 0);
   const parts = [`${formatNumber(rows.length, 0)} ${rows.length === 1 ? 'trade' : 'trades'} · `, pnlSpan(signed(total), signOf(total))];
   if (v.phone) {
-    // Only one chip can look pressed, so the line names the filters when there are more.
-    const names = setChips(v.state);
-    if (v.state.grade === 'none') names.push('No grade');
-    if (names.length > 1 || v.state.grade === 'none') parts.push(` · ${names.join(', ')}`);
+    // When no chip says what is filtered, the line names the filters.
+    if (activeChip(v.state) === null) {
+      const names = setChips(v.state);
+      if (v.state.grade === 'none') names.push('No grade');
+      parts.push(` · ${names.join(', ')}`);
+    }
   }
   v.count.replaceChildren(...parts);
 }
