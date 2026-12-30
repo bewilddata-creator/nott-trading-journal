@@ -186,6 +186,39 @@ const LINE_MAX_H = 280;
 const DRAW_MS = 2600;
 let charts = 0; // gradient and clip ids are unique on the page
 
+// A glowing dot leads the line across, the shade follows, and the glint starts when it arrives.
+// parts: the drawn { path, wipe, head, glint, finish, w }; start: the line's first point.
+function drawIn({ path, wipe, head, glint, finish, w }, start, ms) {
+  const len = path.getTotalLength();
+  glint.style.setProperty('--len', len);
+  path.style.strokeDasharray = len;
+  path.style.strokeDashoffset = len;
+  wipe.setAttribute('width', 0);
+  head.style.visibility = '';
+  finish.style.opacity = 0;
+  glint.classList.remove('go');
+  head.setAttribute('cx', start[0]);
+  head.setAttribute('cy', start[1]);
+  const t0 = performance.now();
+  const tick = (now) => {
+    if (!path.isConnected) return; // redrawn (finished) or gone
+    const k = Math.max(0, Math.min(1, (now - t0) / ms));
+    const e = easeInOut(k);
+    const at = path.getPointAtLength(len * e);
+    path.style.strokeDashoffset = len * (1 - e);
+    wipe.setAttribute('width', at.x + 1);
+    head.setAttribute('cx', at.x);
+    head.setAttribute('cy', at.y);
+    if (k < 1) return requestAnimationFrame(tick);
+    path.style.strokeDasharray = '';
+    wipe.setAttribute('width', w);
+    head.style.visibility = 'hidden';
+    finish.style.opacity = 1;
+    glint.classList.add('go');
+  };
+  requestAnimationFrame(tick);
+}
+
 export function runningChart(points) {
   const { pad } = LINE;
   if (!points.length) return noTrades();
@@ -256,38 +289,8 @@ export function runningChart(points) {
   };
   fit(box, LINE.w, draw);
 
-  // A glowing dot leads the line across, the shade follows, and the glint starts when it arrives.
   box._play = ({ still } = {}) => {
-    if (still || reducedMotion()) return;
-    const { path, wipe, head, glint, finish, w } = parts;
-    const len = path.getTotalLength();
-    glint.style.setProperty('--len', len);
-    path.style.strokeDasharray = len;
-    path.style.strokeDashoffset = len;
-    wipe.setAttribute('width', 0);
-    head.style.visibility = '';
-    finish.style.opacity = 0;
-    glint.classList.remove('go');
-    head.setAttribute('cx', geo.xy[0][0]);
-    head.setAttribute('cy', geo.xy[0][1]);
-    const t0 = performance.now();
-    const tick = (now) => {
-      if (!path.isConnected) return; // redrawn (finished) or gone
-      const k = Math.max(0, Math.min(1, (now - t0) / DRAW_MS));
-      const e = easeInOut(k);
-      const at = path.getPointAtLength(len * e);
-      path.style.strokeDashoffset = len * (1 - e);
-      wipe.setAttribute('width', at.x + 1);
-      head.setAttribute('cx', at.x);
-      head.setAttribute('cy', at.y);
-      if (k < 1) return requestAnimationFrame(tick);
-      path.style.strokeDasharray = '';
-      wipe.setAttribute('width', w);
-      head.style.visibility = 'hidden';
-      finish.style.opacity = 1;
-      glint.classList.add('go');
-    };
-    requestAnimationFrame(tick);
+    if (!still && !reducedMotion()) drawIn(parts, geo.xy[0], DRAW_MS);
   };
   return box;
 }
@@ -426,5 +429,87 @@ export function monthBars(months) {
     grown = true;
     svg.classList.remove('still');
   };
+  return box;
+}
+
+const HERO = { w: 340, h: 130, right: 12, top: 12, bottom: 8 };
+const HERO_MS = 1700;
+
+// The phone's hero line: the running total after each trade ({ y: cents, tip }, at least two),
+// evenly spaced, no axes. Drag along it: onRead gets the point under the finger, null on release.
+export function heroChart(points, onRead) {
+  const lows = points.map((p) => p.y);
+  const { box, svg } = frame('chart-hero', `Running P/L after each trade, now ${signed(lows[lows.length - 1])}, lowest ${signed(Math.min(...lows))}`);
+  const id = ++charts;
+  const lo = Math.min(0, ...lows);
+  const hi = Math.max(0, ...lows);
+  const room = (hi - lo) * 0.1 || 1;
+  let w = HERO.w;
+  let xy = [];
+  let parts;
+  const probe = svgEl('g', { class: 'probe' });
+  const rule = svgEl('line', { class: 'zero', y1: 0, y2: HERO.h });
+  const dot = svgEl('circle', { r: 7, class: 'chart-cursor' });
+  probe.append(rule, dot);
+
+  const draw = (width) => {
+    w = Math.max(200, width);
+    const { h, right, top, bottom } = HERO;
+    const yOf = (c) => round(top + ((h - top - bottom) * (hi + room - c)) / (hi - lo + 2 * room));
+    xy = points.map((p, i) => [round((i / (points.length - 1)) * (w - right)), yOf(p.y)]);
+    const d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
+    const end = xy[xy.length - 1];
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const stop = (offset, opacity) => svgEl('stop', { offset, 'stop-color': 'var(--blue)', 'stop-opacity': opacity });
+    const gradient = svgEl('linearGradient', { id: `shade-${id}`, x1: 0, y1: 0, x2: 0, y2: 1 });
+    gradient.append(stop(0, 0.5), stop(1, 0));
+    const wipe = svgEl('rect', { x: 0, y: 0, width: w, height: h });
+    const clip = svgEl('clipPath', { id: `wipe-${id}` });
+    clip.append(wipe);
+    const defs = svgEl('defs', {});
+    defs.append(gradient, clip);
+    svg.replaceChildren(defs);
+    if (lo < 0) svg.append(svgEl('line', { x1: 0, x2: w, y1: yOf(0), y2: yOf(0), class: 'zero', 'stroke-dasharray': '3 4' }));
+    const shade = svgEl('path', { d: `${d} L${end[0]} ${h} L0 ${h} Z`, class: 'shade', fill: `url(#shade-${id})`, 'clip-path': `url(#wipe-${id})` });
+    const path = svgEl('path', { d, class: 'chart-line' });
+    const glint = svgEl('path', { d, class: reducedMotion() ? 'glint' : 'glint go' });
+    const head = svgEl('circle', { r: 6.5, class: 'head' });
+    head.style.visibility = 'hidden';
+    const finish = svgEl('g', { class: 'end' });
+    finish.append(
+      svgEl('circle', { cx: end[0], cy: end[1], r: 5, class: 'pulse' }),
+      svgEl('circle', { cx: end[0], cy: end[1], r: 5, class: 'end-dot' }),
+    );
+    svg.append(shade, path, glint, head, finish, probe);
+    parts = { path, wipe, head, glint, finish, w };
+    const len = path.getTotalLength?.();
+    if (len) glint.style.setProperty('--len', len);
+  };
+  fit(box, HERO.w, draw);
+  box._play = ({ still } = {}) => {
+    if (!still && !reducedMotion()) drawIn(parts, xy[0], HERO_MS);
+  };
+
+  if (!box.addEventListener) return box;
+  const read = (e) => {
+    const r = svg.getBoundingClientRect();
+    const i = nearestIndex(xy.map(([x]) => x), ((e.clientX - r.left) / r.width) * w);
+    const [x, y] = xy[i];
+    rule.setAttribute('x1', x);
+    rule.setAttribute('x2', x);
+    dot.setAttribute('cx', x);
+    dot.setAttribute('cy', y);
+    probe.classList.add('on');
+    onRead(points[i]);
+  };
+  const release = () => {
+    probe.classList.remove('on');
+    onRead(null);
+  };
+  box.addEventListener('pointerdown', read);
+  box.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' || e.buttons || e.pressure) read(e);
+  });
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel']) box.addEventListener(type, release);
   return box;
 }

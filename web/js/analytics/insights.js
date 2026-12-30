@@ -32,7 +32,7 @@ export function winLossStats(data, from, to) {
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // Queued rows have no created_at yet, so they are the newest (as in the latest-trades list).
 const createdKey = (t) => t.created_at || '\uffff';
-const oldestFirst = (a, b) =>
+export const oldestFirst = (a, b) =>
   compare(a.date_sold, b.date_sold) || compare(createdKey(a), createdKey(b)) || compare(a.id, b.id);
 
 // Over all trades: the run still going, and the longest winning and losing runs.

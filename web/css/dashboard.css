@@ -195,3 +195,75 @@ circle.donut-neg { stroke: var(--red); }
 .dash-review-sub { padding-left: 12px; color: var(--ink2); font-size: 14px; }
 .dash-review-ask p { margin-bottom: 0; }
 .three .mid span { display: inline; font-size: inherit; color: inherit; }
+
+/* ---------- phone Dashboard (views/dashboard-phone.js), values from sample-light-mobile.html ---------- */
+/* Flex, not the laptop's grid: in a grid cell the switch could not stick past its own row. */
+.phone-dash, .phone-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.phone-dash .stick { position: sticky; top: calc(56px + env(safe-area-inset-top, 0px)); z-index: 9; margin: 0 -16px -6px; padding: 4px 16px 8px; background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: saturate(1.6) blur(18px); -webkit-backdrop-filter: saturate(1.6) blur(18px); }
+.phone-dash .stick .seg { display: flex; width: 100%; }
+
+.dash-hero { gap: 8px; overflow: hidden; }
+.read { min-height: 20px; color: var(--ink2); font-size: 14px; }
+.read b { color: var(--ink); font-weight: 700; }
+.dash-hero .plot { margin: 0 -18px -18px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.chart-hero .probe { opacity: 0; }
+.chart-hero .probe.on { opacity: 1; }
+
+.dash-strip { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; }
+.dash-strip::-webkit-scrollbar { display: none; }
+.dash-stat { flex: 0 0 42%; scroll-snap-align: start; background: var(--card); border: 1px solid var(--hair); border-radius: 20px; box-shadow: var(--shadow); padding: 14px 16px; }
+.dash-stat span { display: block; font-size: 13px; color: var(--ink2); }
+.dash-stat b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.02em; margin-top: 2px; }
+.dash-stat b span { display: inline; font-size: inherit; }
+.dash-stat b span:not([class*="pnl-"]) { color: var(--ink); }
+.dash-stat small { display: block; font-size: 12px; color: var(--ink3); }
+.dash-stat b .pnl-pos { color: var(--green-ink); }
+.dash-stat b .pnl-neg { color: var(--red-ink); }
+.phone-dash.opening .dash-stat { animation: tile-pop .6s var(--spring) backwards; }
+@keyframes tile-pop { from { opacity: 0; transform: scale(.7); } }
+
+/* Tap bars: each bar is a button, its value shows on the line above. */
+.dash-tapbars { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.mbars { display: flex; gap: 6px; }
+.mbars.wide { position: relative; overflow-x: auto; margin: 0 -18px; padding: 0 18px; scrollbar-width: none; }
+.mbars.wide::-webkit-scrollbar { display: none; }
+.mbars .mb { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; border-radius: 14px; background: none; box-shadow: none; padding: 4px 0 6px; transition: background .2s; }
+.mbars.wide .mb { flex: 0 0 50px; }
+.mbars .mb:disabled { opacity: 1; }
+.mbars .mb[aria-pressed="true"] { background: var(--soft); }
+.mb .col { display: block; position: relative; width: 100%; height: 150px; }
+.mb .pl { position: absolute; inset: 22px 0; }
+.mb i { position: absolute; left: 22%; right: 22%; border-radius: 8px; }
+.mb i.up { background: var(--green); }
+.mb i.dn { background: var(--red); }
+.mb[aria-pressed="true"] i { filter: saturate(1.35) brightness(.9); }
+.mb em { position: absolute; left: -8px; right: -8px; text-align: center; font-style: normal; font-size: 11px; font-weight: 700; color: var(--ink2); }
+.mb u { position: absolute; left: -3px; right: -3px; height: 1px; background: rgba(24,32,52,.2); text-decoration: none; }
+.mb small { font-size: 12px; font-weight: 600; color: var(--ink3); white-space: nowrap; }
+.mb.now small { color: var(--ink); font-weight: 800; }
+.card.in:not(.still) .mb em { animation: mb-fade .5s 1s backwards; }
+@keyframes mb-fade { from { opacity: 0; } }
+
+/* Long / short split. */
+.split { display: flex; height: 18px; border-radius: 999px; overflow: hidden; background: var(--soft); gap: 3px; }
+.split i { display: block; width: 0; transition: width 1.2s var(--spring); }
+.split i.lg, .two i.lg { background: var(--blue); }
+.split i.sh, .two i.sh { background: var(--orange); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.two > div { min-width: 0; }
+.two > div > span { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink2); font-weight: 600; }
+.two > div > span i { width: 10px; height: 10px; border-radius: 50%; }
+.two > div > b { display: block; font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+.two > div > small { color: var(--ink3); font-size: 13px; }
+
+.dash-where-body { display: flex; flex-direction: column; min-width: 0; }
+.dash-where-body .dash-group-controls { margin-top: 14px; }
+.phone-dash .dash-latest-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.phone-dash .dash-latest-list li + li { border-top: 1px solid var(--hair); }
+.dash-latest-row .end { text-align: right; font-weight: 800; }
+.dash-latest-row .end .pill { display: block; width: fit-content; margin: 2px 0 0 auto; }
+.phone-dash .dash-footer { display: flex; }
+.phone-dash .dash-review > button { width: 100%; min-height: 48px; }
+.phone-dash .dash-review .dash-grid { grid-template-columns: minmax(0, 1fr); }
+/* The focused Review heading lands under the header and the sticky switch, not behind it. */
+.phone-dash .dash-review .sect h2 { scroll-margin-top: 60px; }

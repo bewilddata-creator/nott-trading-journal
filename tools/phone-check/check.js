@@ -72,7 +72,8 @@ function routes(data) {
   const openId = data.trades.find((t) => t.status === 'open').id;
   return [
     { label: 'dashboard (Today)', hash: '#/dashboard' },
-    { label: 'dashboard (This month)', hash: '#/dashboard', click: 'This month' },
+    { label: 'dashboard (Month)', hash: '#/dashboard', click: 'Month' },
+    { label: 'dashboard (Year)', hash: '#/dashboard', click: 'Year' },
     { label: 'calendar', hash: '#/calendar' },
     { label: 'trades', hash: '#/trades' },
     { label: `trades/${openId}`, hash: `#/trades/${openId}` },

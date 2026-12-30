@@ -26,7 +26,7 @@ const EMPTY = {
   today: 'No trades today', week: 'No trades this week', month: 'No trades this month',
   year: 'No trades this year', custom: 'No trades in this period',
 };
-const NEEDS_MORE = 'Needs a few more trades first';
+export const NEEDS_MORE = 'Needs a few more trades first';
 const SHARED = 'Shared fees';
 const MAX_BOUNDARIES = 5;
 const GRADE_ORDER = ['Good', 'Medium', 'Bad', 'No grade'];
@@ -336,8 +336,9 @@ export function reviewModel(data, today) {
 // Breakdown rows: label, a bar from the left (green profit, red loss), P/L, count. The bar's
 // length is data-w: ui/motion.js grows it when its card comes into view; outside a card
 // (--w) it is simply drawn.
-export function rowList(rows) {
-  const ul = el('ul', { className: 'rows dash-rows' });
+// countUnder (the phone): "3 trades" under the label instead of a count column.
+export function rowList(rows, { countUnder = false } = {}) {
+  const ul = el('ul', { className: countUnder ? 'rows' : 'rows dash-rows' });
   const pcts = barPercents(rows);
   rows.forEach((r, i) => {
     const li = el('li', { className: 'row' });
@@ -349,12 +350,10 @@ export function rowList(rows) {
     track.append(fill);
     const value = pnlSpan(r.pl, r.plSign);
     value.classList.add('rv');
-    li.append(
-      el('span', { className: 'rl dash-label' }, r.label),
-      track,
-      value,
-      el('span', { className: 'dash-count' }, r.count == null ? '' : String(r.count)),
-    );
+    const label = el('span', { className: 'rl dash-label' }, r.label);
+    li.append(label, track, value);
+    if (!countUnder) li.append(el('span', { className: 'dash-count' }, r.count == null ? '' : String(r.count)));
+    else if (r.count != null) label.append(el('small', {}, plural(r.count, 'trade', 'trades')));
     ul.append(li);
   });
   return ul;
@@ -441,7 +440,7 @@ function card(id, title, { side, extra = '' } = {}) {
 }
 
 // A P/L figure in large type that counts up when its card comes into view.
-function countPnl(cents, className) {
+export function countPnl(cents, className) {
   const figure = pnlSpan(signed(cents), signOf(cents));
   figure.dataset.count = String(fromCents(cents));
   return wrap('p', className, figure);
@@ -589,7 +588,7 @@ function fixedCard(id, title, keyOf, keys) {
 }
 
 // The sentence with its % and × figures in bold.
-function boldFigures(text) {
+export function boldFigures(text) {
   const p = el('p', { className: 'note dash-sentence' });
   // split() with a capturing group puts the figures at the odd places.
   text.split(/(\d+%|\d+\.\d×)/).forEach((part, i) => p.append(i % 2 ? el('b', {}, part) : part));
@@ -724,7 +723,7 @@ export function sizeRows(b, labels) {
   return breakdownRows(b, (k) => (k === NO_SIZE ? 'No size' : labels[k]), order);
 }
 
-function editGroups(ctx) {
+export function editGroups(ctx) {
   const { state, setState } = ctx;
   const draft = state.groupDraft || [''];
   const box = el('div', { className: 'dash-edit-groups' });
@@ -780,6 +779,28 @@ function editGroups(ctx) {
   return box;
 }
 
+// "Edit groups" and, with your own groups, "Back to automatic".
+export function groupControls(ctx) {
+  const g = ctx.groups;
+  const controls = el('div', { className: 'dash-actions dash-group-controls' });
+  controls.append(keyed(button('Edit groups', 'link', () => {
+    focusNext('boundary:0');
+    ctx.setState({
+      editingGroups: true,
+      groupDraft: g.boundaries.length ? g.boundaries.map((x) => formatNumber(x, 0)) : [''],
+      groupError: '',
+    });
+  }), 'group-edit'));
+  if (g.mode === 'manual') {
+    controls.append(keyed(button('Back to automatic', 'link', () => {
+      // Set before the write: saving re-renders at once, and this button then goes away.
+      focusNext('group-edit');
+      if (!ctx.enqueue('config.set', { key: 'size_groups_mode', value: 'auto' })) takePendingFocus();
+    }), 'back-auto'));
+  }
+  return controls;
+}
+
 const sizeCard = {
   id: 'by-size',
   render(ctx) {
@@ -795,23 +816,7 @@ const sizeCard = {
       const b = breakdown(ctx.data, ctx.range.from, ctx.range.to, sizeKeyOf(g.boundaries));
       c.append(rowList(sizeRows(b, g.labels)));
     }
-    const controls = el('div', { className: 'dash-actions dash-group-controls' });
-    controls.append(keyed(button('Edit groups', 'link', () => {
-      focusNext('boundary:0');
-      ctx.setState({
-        editingGroups: true,
-        groupDraft: g.boundaries.length ? g.boundaries.map((x) => formatNumber(x, 0)) : [''],
-        groupError: '',
-      });
-    }), 'group-edit'));
-    if (g.mode === 'manual') {
-      controls.append(keyed(button('Back to automatic', 'link', () => {
-        // Set before the write: saving re-renders at once, and this button then goes away.
-        focusNext('group-edit');
-        if (!ctx.enqueue('config.set', { key: 'size_groups_mode', value: 'auto' })) takePendingFocus();
-      }), 'back-auto'));
-    }
-    c.append(controls);
+    c.append(groupControls(ctx));
     return c;
   },
 };

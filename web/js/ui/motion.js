@@ -55,7 +55,7 @@ function countUp(node, still) {
 
 // Fills in a card that has come into view: [data-w] bar widths (%), [data-arc] donut arcs (length,
 // of data-circ or the r=50 circle), .plot charts (node._play({ still })) and [data-count] numbers.
-function startCard(card, { still = false } = {}) {
+export function startCard(card, { still = false } = {}) {
   const bars = [...card.querySelectorAll('[data-w]')];
   const arcs = [...card.querySelectorAll('[data-arc]')];
   if (still) for (const n of [...bars, ...arcs]) n.style.transition = 'none';

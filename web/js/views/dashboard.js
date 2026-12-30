@@ -1,5 +1,5 @@
 // Dashboard page: page head with the period switch, the cards (CARDS, in order) and Review (always
-// open on the laptop, two clicks on the phone).
+// open on the laptop, two clicks on the phone). Under 700px the cards are views/dashboard-phone.js.
 // Rebuilt on every data change; everything that must survive that (period, Review open,
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
 import { periodRange, quickRange, withCustomDate, customLabel, QUICK_PICKS } from '../analytics/periods.js';
@@ -12,11 +12,14 @@ import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.
 import { plural } from '../ui/pnl.js';
 import { seg, placeThumb } from '../ui/kit.js';
 import { isPhone } from '../ui/layout.js';
+import { phoneBody, showPickedBars } from './dashboard-phone.js';
 import { watchCards } from '../ui/motion.js';
 import { el, button } from '../ui/dom.js';
 
 const STORE_FAILED = 'This change could not be stored on this device. Try again.';
 const PERIODS = [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year'], ['custom', 'Custom']];
+// The phone's switch has no room for "This …", and its Custom button keeps its name.
+const PHONE_PERIODS = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['custom', 'Custom']];
 const REVIEW_ASK = 'Open review? It shows win rate and year and all-time totals.';
 
 export function renderDashboard(root, { data, today, save, store, navigate, state, setState, animate }) {
@@ -37,6 +40,7 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
   const rangeNow = () => periodRange(period, today, state.custom);
   const cardGrid = () => {
     const ctx = { data, today, period, range: rangeNow(), groups, enqueue, navigate, state, setState };
+    if (phone) return phoneBody(ctx);
     const node = el('div', { className: 'grid dash-grid' });
     for (const c of CARDS) {
       if (c.id === 'by-type' && !showByType({ phone, hover: hoverCapable() })) continue;
@@ -46,7 +50,7 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
     return node;
   };
 
-  const page = el('div', { className: 'dashboard' });
+  const page = el('div', { className: phone ? 'dashboard phone-dash' : 'dashboard' });
   const sub = el('p');
   const writeSub = () => {
     const range = rangeNow();
@@ -55,29 +59,36 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
     sub.replaceChildren(el('b', {}, label), ` · ${plural(trades.length, 'trade', 'trades')}`);
   };
   writeSub();
-  const switcher = periodSwitch(period, today, data, state, setState);
-  page.append(head(sub, switcher));
+  const switcher = periodSwitch(period, today, data, state, setState, phone);
+  if (phone) {
+    const stick = el('div', { className: 'stick' });
+    stick.append(switcher);
+    page.append(stick);
+  } else page.append(head(sub, switcher));
   let grid = cardGrid();
   if (period === 'custom' && state.customOpen) {
     // A typed or picked date redraws only the button text, the sub line and the cards: rebuilding the
     // date input would throw the keyboard back to its first segment and close a phone's date wheel.
     page.append(customRow(today, data, state, setState, () => {
-      nameCustomButton(switcher.lastElementChild, rangeNow(), today);
+      nameCustomButton(switcher.lastElementChild, rangeNow(), today, phone);
       writeSub();
       const next = cardGrid();
       hideTip();
       grid.replaceWith(next);
       grid = next;
       watchCards(next, false);
+      showPickedBars(next);
     }));
   }
   page.append(grid, phone ? phoneReview(data, today, state, setState) : laptopReview(data, today));
 
+  if (phone && animate) page.classList.add('opening'); // the stat tiles pop in
   root.replaceChildren(page);
   slideThumb(switcher, lastPeriod, period);
   lastPeriod = period;
   restoreAfterRender(root, focus);
   watchCards(page, animate);
+  showPickedBars(page);
 }
 
 // The page is rebuilt on every change, so the thumb of the new switch starts under the period shown
@@ -104,7 +115,7 @@ function head(sub, switcher) {
   return box;
 }
 
-function periodSwitch(period, today, data, state, setState) {
+function periodSwitch(period, today, data, state, setState, phone) {
   // Custom opens its From / To row when chosen; tapping it again closes or reopens the row.
   const choose = (value) => {
     if (value !== 'custom') return setState({ period: value, customOpen: false });
@@ -114,22 +125,22 @@ function periodSwitch(period, today, data, state, setState) {
       custom: state.custom || quickRange('last30', today, data),
     });
   };
-  const group = seg(PERIODS, period, choose, { label: 'Period', wide: true });
+  const group = seg(phone ? PHONE_PERIODS : PERIODS, period, choose, { label: 'Period', wide: true });
   group.querySelectorAll('button').forEach((b, i) => {
     const [value] = PERIODS[i];
     keyed(b, `period:${value}`);
     if (value === 'custom' && period === 'custom') {
       b.setAttribute('aria-expanded', String(!!state.customOpen));
-      nameCustomButton(b, periodRange('custom', today, state.custom), today);
+      nameCustomButton(b, periodRange('custom', today, state.custom), today, phone);
     }
   });
   return group;
 }
 
 // While selected, the Custom button shows its range.
-function nameCustomButton(b, range, today) {
+function nameCustomButton(b, range, today, phone) {
   const text = customLabel(range, today);
-  b.textContent = text;
+  if (!phone) b.textContent = text;
   b.setAttribute('aria-label', `Custom period, ${text}`);
 }
 
