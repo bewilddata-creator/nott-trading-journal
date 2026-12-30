@@ -1,22 +1,25 @@
-// Dashboard page: period switch, the cards (CARDS, in order) and the two-click Review.
+// Dashboard page: page head with the period switch, the cards (CARDS, in order) and Review (always
+// open on the laptop, two clicks on the phone).
 // Rebuilt on every data change; everything that must survive that (period, Review open,
 // Edit groups draft) lives in `state` (main.js dashState), not in the DOM.
 import { periodRange, quickRange, withCustomDate, customLabel, QUICK_PICKS } from '../analytics/periods.js';
 import { sizeGroups } from '../analytics/size-groups.js';
-import { CARDS, reviewModel, rowList, donut, donutKey, donutModel, streaksTile } from './dashboard-cards.js';
-import { runningChart, monthBars } from './charts.js';
-import { runningPnl, monthlyPnl } from '../analytics/insights.js';
+import { CARDS, reviewGrid } from './dashboard-cards.js';
+import { periodSummary } from '../analytics/pnl.js';
 import { showNotice } from '../ui/notice.js';
 import { hideTip } from '../ui/tip.js';
 import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
-import { pnlSpan } from '../ui/pnl.js';
+import { plural } from '../ui/pnl.js';
+import { seg, placeThumb } from '../ui/kit.js';
+import { isPhone } from '../ui/layout.js';
+import { watchCards } from '../ui/motion.js';
 import { el, button } from '../ui/dom.js';
 
 const STORE_FAILED = 'This change could not be stored on this device. Try again.';
 const PERIODS = [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year'], ['custom', 'Custom']];
 const REVIEW_ASK = 'Open review? It shows win rate and year and all-time totals.';
 
-export function renderDashboard(root, { data, today, save, store, navigate, state, setState }) {
+export function renderDashboard(root, { data, today, save, store, navigate, state, setState, animate }) {
   const focus = captureFocus(root);
 
   // Queue a write; false (with a notice) if the device could not store it.
@@ -29,12 +32,15 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
   };
 
   const period = PERIODS.some(([p]) => p === state.period) ? state.period : 'today';
+  const phone = isPhone();
   const groups = sizeGroups(data, data.config, today);
+  const rangeNow = () => periodRange(period, today, state.custom);
   const cardGrid = () => {
-    const range = periodRange(period, today, state.custom);
-    const ctx = { data, today, period, range, groups, enqueue, navigate, state, setState };
-    const node = el('div', { className: 'dash-grid' });
+    const ctx = { data, today, period, range: rangeNow(), groups, enqueue, navigate, state, setState };
+    const node = el('div', { className: 'grid dash-grid' });
     for (const c of CARDS) {
+      // The laptop shows Long against short in the donut's pop-ups instead (Nott, 30 Dec 2026).
+      if (c.id === 'by-type' && !phone) continue;
       const card = c.render(ctx);
       if (card) node.append(card);
     }
@@ -42,28 +48,64 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
   };
 
   const page = el('div', { className: 'dashboard' });
+  const sub = el('p');
+  const writeSub = () => {
+    const range = rangeNow();
+    const label = period === 'custom' ? customLabel(range, today) : PERIODS.find(([p]) => p === period)[1];
+    const { trades } = periodSummary(data, range.from, range.to);
+    sub.replaceChildren(el('b', {}, label), ` · ${plural(trades.length, 'trade', 'trades')}`);
+  };
+  writeSub();
   const switcher = periodSwitch(period, today, data, state, setState);
-  page.append(switcher);
+  page.append(head(sub, switcher));
   let grid = cardGrid();
   if (period === 'custom' && state.customOpen) {
-    // A typed or picked date redraws only the button text and the cards: rebuilding the date input
-    // would throw the keyboard back to its first segment and close a phone's date wheel.
+    // A typed or picked date redraws only the button text, the sub line and the cards: rebuilding the
+    // date input would throw the keyboard back to its first segment and close a phone's date wheel.
     page.append(customRow(today, data, state, setState, () => {
-      nameCustomButton(switcher.lastElementChild, periodRange('custom', today, state.custom), today);
+      nameCustomButton(switcher.lastElementChild, rangeNow(), today);
+      writeSub();
       const next = cardGrid();
       hideTip();
       grid.replaceWith(next);
       grid = next;
+      watchCards(next, false);
     }));
   }
-  page.append(grid, review(data, today, state, setState));
+  page.append(grid, phone ? phoneReview(data, today, state, setState) : laptopReview(data, today));
 
   root.replaceChildren(page);
+  slideThumb(switcher, lastPeriod, period);
+  lastPeriod = period;
   restoreAfterRender(root, focus);
+  watchCards(page, animate);
+}
+
+// The page is rebuilt on every change, so the thumb of the new switch starts under the period shown
+// before and slides to the chosen one.
+let lastPeriod = null;
+function slideThumb(group, from, to) {
+  if (!from || from === to) return;
+  const press = (value) => {
+    for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.focus === `period:${value}`));
+  };
+  press(from);
+  placeThumb(group, true);
+  press(to);
+  placeThumb(group);
+}
+
+function head(sub, switcher) {
+  const box = el('div', { className: 'hello dash-head' });
+  const title = el('div');
+  title.append(el('h1', {}, 'Dashboard'), sub);
+  const end = el('div', { className: 'end' });
+  end.append(switcher);
+  box.append(title, end);
+  return box;
 }
 
 function periodSwitch(period, today, data, state, setState) {
-  const g = el('div', { className: 'toggle-group dash-period', role: 'group', 'aria-label': 'Period' });
   // Custom opens its From / To row when chosen; tapping it again closes or reopens the row.
   const choose = (value) => {
     if (value !== 'custom') return setState({ period: value, customOpen: false });
@@ -73,16 +115,16 @@ function periodSwitch(period, today, data, state, setState) {
       custom: state.custom || quickRange('last30', today, data),
     });
   };
-  for (const [value, label] of PERIODS) {
-    const b = keyed(button(label, 'toggle', () => choose(value)), `period:${value}`);
-    b.setAttribute('aria-pressed', String(value === period));
+  const group = seg(PERIODS, period, choose, { label: 'Period', wide: true });
+  group.querySelectorAll('button').forEach((b, i) => {
+    const [value] = PERIODS[i];
+    keyed(b, `period:${value}`);
     if (value === 'custom' && period === 'custom') {
       b.setAttribute('aria-expanded', String(!!state.customOpen));
       nameCustomButton(b, periodRange('custom', today, state.custom), today);
     }
-    g.append(b);
-  }
-  return g;
+  });
+  return group;
 }
 
 // While selected, the Custom button shows its range.
@@ -118,9 +160,23 @@ function customRow(today, data, state, setState, redraw) {
   return row;
 }
 
-// ---- Review: two deliberate clicks; closed on reload and when leaving the Dashboard ----
+// ---- Review: always open on the laptop ----
 
-function review(data, today, state, setState) {
+function sectionHead(heading) {
+  const box = el('div', { className: 'sect' });
+  box.append(heading, el('p', {}, 'All your trades, whatever period is picked above'));
+  return box;
+}
+
+function laptopReview(data, today) {
+  const box = el('section', { className: 'dash-review' });
+  box.append(sectionHead(el('h2', {}, 'Review')), reviewGrid(data, today));
+  return box;
+}
+
+// ---- Review on the phone: two deliberate clicks; closed on reload and when leaving the Dashboard ----
+
+function phoneReview(data, today, state, setState) {
   // Each step replaces the clicked button, so focus moves on to the next step. The ask focuses
   // Not now (a held or repeated Enter must not open Review); the panel focuses its heading so
   // Review opens at its start.
@@ -130,17 +186,11 @@ function review(data, today, state, setState) {
   };
   const box = el('section', { className: 'dash-review' });
   if (state.reviewOpen) {
-    const panel = el('div', { className: 'tile dash-review-panel' });
-    panel.append(keyed(el('h2', { tabIndex: -1 }, 'Review'), 'review-heading'));
-    const charts = el('div', { className: 'dash-review-charts' });
-    charts.append(
-      chartTile('Running P/L', 'All your trades: your total after each one', runningChart(runningPnl(data))),
-      chartTile('P/L by month', 'Each month’s total, from the 0 line', monthBars(monthlyPnl(data, today))),
+    box.append(
+      sectionHead(keyed(el('h2', { tabIndex: -1 }, 'Review'), 'review-heading')),
+      reviewGrid(data, today),
+      keyed(button('Close review', '', () => go('review', { reviewOpen: false, reviewAsk: false })), 'review-close'),
     );
-    panel.append(charts, streaksTile(data));
-    for (const s of reviewModel(data, today)) panel.append(reviewSection(s));
-    panel.append(keyed(button('Close review', '', () => go('review', { reviewOpen: false, reviewAsk: false })), 'review-close'));
-    box.append(panel);
     return box;
   }
   if (state.reviewAsk) {
@@ -156,43 +206,4 @@ function review(data, today, state, setState) {
   }
   box.append(keyed(button('Review', '', () => go('review-not-now', { reviewAsk: true })), 'review'));
   return box;
-}
-
-function chartTile(title, subtitle, chart) {
-  const tile = el('div', { className: 'tile dash-chart' });
-  tile.append(el('h3', {}, title), el('p', { className: 'dash-range' }, subtitle), chart);
-  return tile;
-}
-
-function line(label, value, sign, className = 'dash-review-line') {
-  const p = el('p', { className });
-  p.append(el('span', { className: 'dash-label' }, label), pnlSpan(value, sign));
-  return p;
-}
-
-function reviewSection(s) {
-  const sec = el('div', { className: 'dash-review-section' });
-  sec.append(
-    el('h3', {}, s.title),
-    line('Profit / loss', s.pl, s.plSign),
-    line('of which carry fees', s.carry, s.carrySign),
-  );
-  for (const c of s.carryLines) sec.append(line(c.label, c.value, c.sign, 'dash-review-line dash-review-sub'));
-  const d = donutModel(s.wins, s.losses);
-  if (d) {
-    sec.append(
-      donut(d, s.winPct, 'win rate', s.winRate),
-      donutKey([['Wins', s.wins, '', 'donut-pos'], ['Losses', s.losses, '', 'donut-neg']]),
-    );
-  } else {
-    sec.append(el('p', { className: 'dash-review-line' }, s.winRate));
-  }
-  sec.append(
-    line('Average win', s.avgWin, s.avgWinSign),
-    line('Average loss', s.avgLoss, s.avgLossSign),
-  );
-  for (const b of s.breakdowns) {
-    if (b.rows.length) sec.append(el('h4', {}, b.title), rowList(b.rows));
-  }
-  return sec;
 }

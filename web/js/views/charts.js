@@ -293,7 +293,7 @@ export function runningChart(points) {
 }
 
 // A guide line and dot that snap to the nearest point under the mouse or finger (or the arrow
-// keys), with that date's figures in a pop-up. app.css shows them only while the pop-up is open.
+// keys), with that date's figures in a pop-up. dashboard.css shows them only while the pop-up is open.
 // geo: { w, h, xy } as last drawn. Returns { nodes } for each drawing to append.
 function inspect(box, svg, geo, points) {
   const { pad } = LINE;
@@ -390,11 +390,13 @@ export function monthBars(months) {
   const labels = monthBarsModel(months, BARS).bars.map((b) => `${b.label} ${b.value}`);
   const { box, svg } = frame('chart-months', `P/L by month: ${labels.join(', ')}`);
 
+  let grown = false;
   const draw = (width) => {
     const w = Math.max(width, needed);
     const m = monthBarsModel(months, { w, h, pad });
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     svg.style.width = w > width ? `${w}px` : '100%';
+    svg.classList.toggle('grown', grown);
     svg.replaceChildren(svgEl('line', { x1: pad.left, x2: w - pad.right, y1: m.zeroY, y2: m.zeroY, class: 'zero' }));
     m.bars.forEach((b, i) => {
       const g = svgEl('g', { class: 'chart-month' });
@@ -408,7 +410,8 @@ export function monthBars(months) {
           x: centre - width / 2, y: b.sign === 'pos' ? m.zeroY - height : m.zeroY, width, height,
           rx: Math.min(6, width / 2, height / 2), class: `bar ${b.sign === 'pos' ? 'up' : 'dn'}`,
         });
-        bar.style.animationDelay = `${grow}ms,${wave}ms`;
+        // Once sprung up, a redrawn bar only waves.
+        bar.style.animationDelay = grown ? `${wave}ms` : `${grow}ms,${wave}ms`;
         g.append(bar, text(centre, b.sign === 'pos' ? m.zeroY - height - 6 : m.zeroY + height + 15, 'middle', valueClass(b.sign), b.value));
       }
       // The month name sits on the side of the 0 line that its bar leaves free.
@@ -416,13 +419,12 @@ export function monthBars(months) {
       svg.append(g);
     });
   };
-  // A redraw for a new width shows the bars as they stand: they spring up once.
-  fit(box, BARS.w, (width) => {
-    svg.classList.add('still');
-    draw(width);
-  });
+  fit(box, BARS.w, draw);
+  // The bars spring up once: a later redraw (a new width) keeps only the wave.
   box._play = ({ still } = {}) => {
-    if (!still) svg.classList.remove('still');
+    if (still) return;
+    grown = true;
+    svg.classList.remove('still');
   };
   return box;
 }

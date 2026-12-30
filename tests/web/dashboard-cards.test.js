@@ -28,10 +28,11 @@ test('P/L card: signed total, range label and carry line', () => {
     trades: [trade('a', { profit_loss: 15.6 }), trade('b', { profit_loss: 0.1, date_sold: '2026-12-09' })],
     fees: [fee('f1', { trade_id: 'a', amount: -3.2 }), fee('f2', { amount: 0.2, date: '2026-12-08' })],
   };
-  assert.deepEqual(pnlCardModel(data, periodRange('today', TODAY), 'today'), {
-    empty: '', pl: '+12.40', plSign: 'pos', range: '10 Dec 2026', carry: 'of which carry fees −3.20',
+  assert.deepEqual(pnlCardModel(data, periodRange('today', TODAY), 'today', TODAY), {
+    empty: '', pl: '+12.40', plSign: 'pos', plCents: 1240, range: '10 Dec 2026', carry: 'of which carry fees −3.20',
+    ytd: { text: '+12.70', sign: 'pos' },
   });
-  const week = pnlCardModel(data, periodRange('week', TODAY), 'week');
+  const week = pnlCardModel(data, periodRange('week', TODAY), 'week', TODAY);
   assert.equal(week.pl, '+12.70');
   assert.equal(week.range, '6 Dec 2026 – 12 Dec 2026');
   assert.equal(week.carry, 'of which carry fees −3.00');
@@ -39,7 +40,7 @@ test('P/L card: signed total, range label and carry line', () => {
 
 test('P/L card: negative total and zero carry', () => {
   const data = { trades: [trade('a', { profit_loss: -5 })], fees: [] };
-  const m = pnlCardModel(data, periodRange('today', TODAY), 'today');
+  const m = pnlCardModel(data, periodRange('today', TODAY), 'today', TODAY);
   assert.equal(m.pl, '−5.00');
   assert.equal(m.plSign, 'neg');
   assert.equal(m.carry, 'of which carry fees 0.00');
@@ -49,13 +50,13 @@ test('empty-state copy per period', () => {
   assert.equal(emptyText('today'), 'No trades today');
   assert.equal(emptyText('week'), 'No trades this week');
   assert.equal(emptyText('month'), 'No trades this month');
-  const m = pnlCardModel({ trades: [trade('a', { date_sold: '2026-11-01' })], fees: [] }, periodRange('month', TODAY), 'month');
+  const m = pnlCardModel({ trades: [trade('a', { date_sold: '2026-11-01' })], fees: [] }, periodRange('month', TODAY), 'month', TODAY);
   assert.equal(m.empty, 'No trades this month');
   assert.equal(m.range, '1 Dec 2026 – 31 Dec 2026');
 });
 
 test('a fee-only period is not empty', () => {
-  const m = pnlCardModel({ trades: [], fees: [fee('f', { amount: -1 })] }, periodRange('today', TODAY), 'today');
+  const m = pnlCardModel({ trades: [], fees: [fee('f', { amount: -1 })] }, periodRange('today', TODAY), 'today', TODAY);
   assert.equal(m.empty, '');
   assert.equal(m.pl, '−1.00');
 });
@@ -342,10 +343,11 @@ test('streakModel: now, best and worst runs; empty without a decided trade', () 
     trades: [1, 1, -1, 1, 1, 1].map((pl, i) => trade(`t${i}`, { profit_loss: pl, date_sold: `2026-12-0${i + 1}` })),
     fees: [],
   };
-  assert.deepEqual(streakModel(data), { empty: false, now: '3 W', nowSign: 'pos', best: '3 W', worst: '1 L' });
+  assert.deepEqual(streakModel(data),
+    { empty: false, now: '3 W', nowSign: 'pos', best: '3 W', worst: '1 L', bestRun: 3, worstRun: 1, winRate: 83 });
   assert.deepEqual(streakModel({ trades: [trade('a', { profit_loss: -1 })], fees: [] }),
-    { empty: false, now: '1 L', nowSign: 'neg', best: '—', worst: '1 L' });
-  assert.deepEqual(streakModel({ trades: [], fees: [] }), { empty: true, now: '—', nowSign: '', best: '—', worst: '—' });
+    { empty: false, now: '1 L', nowSign: 'neg', best: '—', worst: '1 L', bestRun: 0, worstRun: 1, winRate: 0 });
+  assert.deepEqual(streakModel({ trades: [], fees: [] }), { empty: true, now: '—', nowSign: '', best: '—', worst: '—', bestRun: 0, worstRun: 0, winRate: null });
 });
 
 test('fixedRows: every key in order, zeros for keys with no trades, Shared fees last', () => {
@@ -365,9 +367,9 @@ test('emptyText and pnlCardModel: this year and custom', () => {
   assert.equal(emptyText('custom'), 'No trades in this period');
   const range = periodRange('custom', '2026-12-30', { from: '2026-10-01', to: '2026-10-31' });
   const data = { trades: [trade('a', { date_sold: '2026-10-05', profit_loss: 5 })], fees: [] };
-  assert.equal(pnlCardModel(data, range, 'custom').pl, '+5.00');
-  assert.equal(pnlCardModel(data, range, 'custom').range, '1 Oct 2026 – 31 Oct 2026');
-  assert.equal(pnlCardModel({ trades: [], fees: [] }, range, 'custom').empty, 'No trades in this period');
+  assert.equal(pnlCardModel(data, range, 'custom', TODAY).pl, '+5.00');
+  assert.equal(pnlCardModel(data, range, 'custom', TODAY).range, '1 Oct 2026 – 31 Oct 2026');
+  assert.equal(pnlCardModel({ trades: [], fees: [] }, range, 'custom', TODAY).empty, 'No trades in this period');
 });
 
 test('stripModel: daily bars up to 62 days, monthly bars beyond', () => {
@@ -416,4 +418,26 @@ test('monthlyBars: labels near the right edge of a long range end at their bar',
   const m = monthlyBars({ trades: [], fees: [] }, '2024-01-01', '2026-12-31', '2026-12-31');
   assert.equal(m.days[0].labelEnd, false);
   assert.equal(m.days[30].labelEnd, true);
+});
+
+test('P/L card: year to date is this year only, after fees, on every period', () => {
+  const data = {
+    trades: [
+      trade('now', { profit_loss: 10, date_sold: TODAY }),
+      trade('jan', { profit_loss: 5, date_sold: '2026-01-01' }),
+      trade('last', { profit_loss: 100, date_sold: '2025-12-31' }),
+    ],
+    fees: [fee('f', { amount: -2, date: '2026-03-01' })],
+  };
+  for (const period of ['today', 'week', 'month', 'year', 'custom']) {
+    const m = pnlCardModel(data, periodRange(period, TODAY, { from: '2025-01-01', to: '2025-01-31' }), period, TODAY);
+    assert.deepEqual(m.ytd, { text: '+13.00', sign: 'pos' }, period);
+  }
+});
+
+test('streakModel: longest runs and win rate over all trades', () => {
+  const results = [1, 1, -1, 1, 1, 1, -1, -1];
+  const data = { trades: results.map((pl, i) => trade(`t${i}`, { profit_loss: pl, date_sold: `2026-12-0${i + 1}` })), fees: [] };
+  const m = streakModel(data);
+  assert.deepEqual([m.bestRun, m.worstRun, m.winRate], [3, 2, 63]);
 });

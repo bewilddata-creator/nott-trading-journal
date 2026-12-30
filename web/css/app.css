@@ -463,69 +463,6 @@ input[data-sign="neg"] { color: var(--red-ink); border-color: var(--red); backgr
 .settings-add-row { display: flex; gap: 6px; }
 .settings-add-row > input { flex: 1 1 auto; width: auto; max-width: 320px; }
 
-/* Dashboard: period switch, card grid, Review. P/L text uses only pnl-pos / pnl-neg; no tints. */
-.dashboard { display: grid; gap: 12px; min-width: 0; }
-.dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; align-items: stretch; }
-.dash-card { min-width: 0; }
-.dash-open { grid-column: 1 / -1; }
-/* Profit / loss takes two columns once the grid has at least two (2 × 280px + the 12px gap). With
-   one column a span of 2 would create a second one and overflow. */
-.dashboard { container: dashboard / inline-size; }
-@container dashboard (min-width: 572px) {
-  .dash-pnl { grid-column: span 2; }
-}
-.dash-card p { margin: 0 0 4px; }
-/* Custom period: From / To and the quick picks, one line when there is room. */
-.dash-custom { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; min-width: 0; }
-.dash-custom-dates { display: flex; gap: 8px; flex: 0 1 340px; min-width: 0; }
-.dash-custom-dates .field { flex: 1 1 0; margin: 0; }
-.dash-custom-picks { display: flex; flex-wrap: wrap; gap: 4px; }
-.dash-custom-picks button { min-height: 34px; }
-.dash-big { font: 600 24px/30px var(--font); }
-.dash-range, .dash-carry { color: var(--ink2); font-size: 12px; }
-.dash-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
-.dash-streak { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; background: var(--soft); border: 1px solid var(--hair2); border-radius: 6px; }
-.dash-streak-figure { font: 600 24px/30px var(--font); }
-.dash-streak-label { color: var(--ink2); font-size: 12px; }
-.dash-streaks > p:last-child { margin: 0; }
-.dash-win-loss .dash-rows { margin-bottom: 12px; }
-.dash-win-loss .dash-sentence { margin: 0; }
-.dash-label { min-width: 0; overflow-wrap: anywhere; }
-.dash-count { color: var(--ink2); text-align: right; }
-.dash-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
-.dash-edit-groups { display: grid; gap: 8px; }
-.dash-boundaries { display: grid; gap: 6px; }
-.dash-boundary { display: flex; gap: 6px; align-items: center; }
-.dash-boundary > input { flex: 1 1 auto; width: auto; max-width: 180px; }
-.dash-latest-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
-.dash-latest-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; color: var(--ink); text-decoration: none; }
-.dash-latest-row:hover .dash-label { text-decoration: underline; }
-.dash-latest-list .grade .swatch { border: 1px solid var(--hair2); }
-.dash-date { font: 12px/16px var(--font); color: var(--ink2); white-space: nowrap; }
-.dash-footer { margin: 0; }
-.dash-footer a { color: var(--blue-ink); font-size: 12px; }
-.dash-review-panel { display: grid; gap: 16px; }
-.dash-review-panel > h2 { margin: 0; }
-.dash-review-section { display: grid; gap: 4px; }
-.dash-review-section h3, .dash-review-section h4 { margin: 8px 0 2px; font: 600 11px/16px var(--font); }
-.dash-review-section h3 { color: var(--ink); margin-top: 0; }
-.dash-review-section h4 { color: var(--ink2); }
-.dash-review-line { display: flex; gap: 8px; justify-content: space-between; margin: 0; }
-.dash-review-sub { padding-left: 12px; color: var(--ink2); }
-.dash-review-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
-@media (max-width: 700px) {
-  .dash-review-charts { grid-template-columns: minmax(0, 1fr); }
-}
-.dash-chart { min-width: 0; }
-.dash-chart h3 { margin: 0 0 4px; font: 600 11px/16px var(--font); color: var(--ink2); }
-.dash-chart > p { margin: 0 0 8px; }
-.dash-review-ask p { margin-bottom: 0; }
-.dash-review-ask .dash-actions { margin-top: 12px; }
-@media (max-width: 480px) {
-  .dash-latest-row { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .dash-latest-row .dash-date { grid-column: 2; grid-row: 2; }
-}
-
 /* Calendar: month grid and day panel. Cells are never tinted: today and the selected day are
    marked with border / outline only. P/L text uses only pnl-pos / pnl-neg. */
 /* The month uses the full width; the day panel always sits below it. */

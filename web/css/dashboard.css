@@ -10,6 +10,7 @@ svg .bar { transform-box: fill-box; }
 .bar.up { fill: var(--green); transform-origin: 50% 100%; }
 .bar.dn { fill: var(--red); transform-origin: 50% 0; }
 .still .bar { animation: none; }
+.grown .bar { animation: wave 5.5s ease-in-out infinite; }
 @keyframes grow { 0% { transform: scaleY(0); filter: brightness(1.35); } 70% { filter: brightness(1.2); } 100% { transform: scaleY(1); filter: none; } }
 @keyframes wave { 0%, 26%, 100% { transform: scaleY(1); } 9% { transform: scaleY(1.12); } 18% { transform: scaleY(.97); } }
 
@@ -34,10 +35,10 @@ svg .bar { transform-box: fill-box; }
 .glint { fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; stroke-dasharray: 70 99999; animation: run 4.2s linear infinite; }
 .glint.go { opacity: .9; }
 @keyframes run { from { stroke-dashoffset: 70px; } to { stroke-dashoffset: calc(var(--len) * -1px); } }
-.head { fill: #fff; stroke: var(--blue); stroke-width: 3; filter: drop-shadow(0 0 7px var(--blue)) drop-shadow(0 0 14px var(--blue)); }
-.end { transition: opacity .4s; }
-.end-dot { fill: #fff; stroke: var(--blue); stroke-width: 2.8; }
-.pulse { fill: var(--blue); transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
+.chart .head { fill: #fff; stroke: var(--blue); stroke-width: 3; filter: drop-shadow(0 0 7px var(--blue)) drop-shadow(0 0 14px var(--blue)); }
+.chart .end { transition: opacity .4s; }
+.chart .end-dot { fill: #fff; stroke: var(--blue); stroke-width: 2.8; }
+.chart .pulse { fill: var(--blue); transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
 @keyframes pulse { from { transform: scale(1); opacity: .5; } to { transform: scale(4.2); opacity: 0; } }
 
 /* The guide shows only while its pop-up does. A sideways drag moves along the line;
@@ -50,7 +51,7 @@ svg .bar { transform-box: fill-box; }
 .chart-cursor { fill: var(--blue-ink); stroke: #fff; stroke-width: 2.5; }
 
 /* The strip under the Profit / loss card: HTML columns, so each is a tap target and a Tab stop. */
-.dash-daily { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; }
+.dash-daily { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: auto; }
 .dash-daily-month { gap: 2px; }
 .dash-daily-dense { gap: 1px; }
 .dash-day { display: flex; flex-direction: column; align-items: center; min-width: 0; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
@@ -67,14 +68,15 @@ svg .bar { transform-box: fill-box; }
 .dash-day-label-end { align-self: flex-end; }
 .dash-day-future .dash-day-label { opacity: .5; }
 
-/* Breakdown rows: the mock-up's rows, with today's count column after the value. */
-.dash-rows { list-style: none; margin: 0; padding: 0; }
-.row { grid-template-columns: 112px minmax(0, 1fr) auto minmax(2ch, auto); }
+/* Breakdown rows: the mock-up's rows, with today's count column after the value. The rows share
+   the list's columns, so their bar lengths compare. */
+.rows.dash-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 112px minmax(0, 1fr) auto minmax(2ch, auto); gap: 10px 12px; }
+.dash-rows .row { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .row .rt i { width: var(--w, 0); }
 .card .row .rt i { width: 0; }
 .row .dash-count { font-size: 12px; }
 @media (max-width: 699px) {
-  .row { grid-template-columns: 96px minmax(0, 1fr) auto minmax(2ch, auto); }
+  .rows.dash-rows { grid-template-columns: 96px minmax(0, 1fr) auto minmax(2ch, auto); }
 }
 
 /* Donuts: Long / short is blue / orange, wins / losses (Review) green / red, key underneath. */
@@ -129,3 +131,67 @@ circle.donut-neg { stroke: var(--red); }
 .tip-wide { grid-column: 1 / -1; }
 .tip-head { margin-bottom: 4px; }
 .tip-total { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.2); }
+
+/* ---------- Dashboard page: head, card grid, the cards and Review ---------- */
+.dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.dash-head { margin-bottom: 2px; }
+.dash-head .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.dash-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (max-width: 980px) {
+  .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 699px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .dash-grid .card.w2 { grid-column: auto; }
+  .dash-head h1 { display: none; } /* the phone's header names the page */
+  .dash-head .end { margin-left: 0; width: 100%; }
+  .dash-head .seg { display: flex; width: 100%; }
+  .dash-head .seg button { flex: 1 0 auto; padding: 0 6px; font-size: 13px; }
+  .dash-grid .three { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Custom period: From / To and the quick picks, one line when there is room. */
+.dash-custom { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; min-width: 0; }
+.dash-custom-dates { display: flex; gap: 8px; flex: 0 1 340px; min-width: 0; }
+.dash-custom-dates .field { flex: 1 1 0; margin: 0; }
+.dash-custom-picks { display: flex; flex-wrap: wrap; gap: 4px; }
+.dash-custom-picks button { min-height: 34px; }
+
+.dash-range { color: var(--ink2); font-size: 12px; }
+.dash-ytd b { font-weight: 800; }
+.dash-label { min-width: 0; overflow-wrap: anywhere; }
+.dash-count { color: var(--ink2); text-align: right; }
+.dash-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+.dash-group-controls { margin-top: auto; }
+
+/* Latest trades */
+.dash-latest-list { list-style: none; margin: 0; padding: 0; }
+.dash-latest-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px; margin: 0 -8px; border-radius: 12px; color: var(--ink); text-decoration: none; transition: background .15s; }
+.dash-latest-row:hover { background: var(--soft); }
+.dash-latest-row .nm { font-weight: 700; }
+.dash-latest-row .nm small { display: block; font-size: 12px; font-weight: 500; color: var(--ink3); }
+.dash-footer .btn.link { min-height: 0; padding: 0 4px; border: 0; background: none; box-shadow: none; color: var(--blue-ink); font-size: 14px; }
+
+/* Edit groups */
+.dash-edit-groups { display: grid; gap: 8px; }
+.dash-boundaries { display: grid; gap: 6px; }
+.dash-boundary { display: flex; gap: 6px; align-items: center; }
+.dash-boundary > input { flex: 1 1 auto; width: auto; max-width: 180px; }
+
+/* A donut with its key beside it. */
+.dash-donut-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 18px; }
+.dash-donut-row .donut { flex: none; margin: 0; }
+.dash-donut-row .donut-key { flex: 1 1 110px; flex-direction: column; margin: 0; }
+.dash-donut-row .donut-key .dash-line { margin-left: auto; }
+.dash-donut-row .donut-key .dash-count { min-width: 3em; font-weight: 500; }
+
+/* Review */
+.dash-sections { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 699px) {
+  .dash-sections { grid-template-columns: minmax(0, 1fr); }
+}
+.dash-section h3 { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.dash-review-line { display: flex; gap: 8px; justify-content: space-between; margin: 0; }
+.dash-review-sub { padding-left: 12px; color: var(--ink2); font-size: 14px; }
+.dash-review-ask p { margin-bottom: 0; }
+.three .mid span { display: inline; font-size: inherit; color: inherit; }

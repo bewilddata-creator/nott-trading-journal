@@ -1,24 +1,26 @@
 // Dashboard cards: pure row builders (tested) and the CARDS list the view renders in order.
 // Reordering or removing a card means editing CARDS only.
-// Emotional rules: year and longer P/L shows on these cards only when This year or Custom is chosen
-// (30 Dec 2026); the default stays Today. Win rate and streaks are Review only. The only exception on the main dashboard is the win-rate sentence on Average win
-// vs loss (29 Dec 2026); streaks stay in Review.
-import { weekday, monthRange } from '../analytics/periods.js';
-import { periodSummary, breakdown, dayPnl } from '../analytics/pnl.js';
+// Emotional rules: the default stays Today. Year-long P/L shows on the cards when This year or Custom
+// is chosen, and as the "Year to date" line on Profit / loss (30 Dec 2026). Win rate and streaks are
+// Review only (on the laptop Review is always open); the only exception on the cards is the win-rate
+// sentence on Average win vs loss (29 Dec 2026).
+import { weekday, monthRange, periodRange } from '../analytics/periods.js';
+import { periodSummary, breakdown, dayPnl, closedInRange } from '../analytics/pnl.js';
 import { groupIndex, validateBoundaries } from '../analytics/size-groups.js';
 import { reviewStats, reviewScopes } from '../analytics/review.js';
-import { winLossStats, streaks, WEEKDAYS, weekdayKey, HELD, heldKey } from '../analytics/insights.js';
-import { toCents, formatNumber, parseNumber } from '../format.js';
+import { winLossStats, streaks, runningPnl, monthlyPnl, WEEKDAYS, weekdayKey, HELD, heldKey } from '../analytics/insights.js';
+import { toCents, fromCents, formatNumber, parseNumber } from '../format.js';
 import { formatDateLong, addDays, daysBetween, MONTHS } from '../dates.js';
 import { compare } from '../sheet/model.js';
-import { openPositions, openLabel, nameKey, typeLabel, GRADE_NAMES } from '../trades/model.js';
+import { openPositions, openLabel, nameKey, typeLabel } from '../trades/model.js';
 import { bindNumberInput } from '../ui/number-input.js';
 import { keyed, focusNext, takePendingFocus } from '../ui/focus.js';
 import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { attachTip, tipLine, hoverCapable } from '../ui/tip.js';
 import { barTipModel, barTradeCount, periodSides, latestTipRows } from '../ui/tip-text.js';
 import { el, button } from '../ui/dom.js';
-import { svgEl, barDelays } from './charts.js';
+import { card as kitCard, sideTag, gradePill } from '../ui/kit.js';
+import { svgEl, barDelays, runningChart, monthBars } from './charts.js';
 
 const EMPTY = {
   today: 'No trades today', week: 'No trades this week', month: 'No trades this month',
@@ -49,14 +51,17 @@ function hasActivity(summary) {
   return summary.trades.length > 0 || summary.fees.length > 0;
 }
 
-export function pnlCardModel(data, range, period) {
+export function pnlCardModel(data, range, period, today) {
   const s = periodSummary(data, range.from, range.to);
+  const year = periodSummary(data, periodRange('year', today).from, today);
   return {
     empty: hasActivity(s) ? '' : emptyText(period),
     pl: signed(s.plCents),
     plSign: signOf(s.plCents),
+    plCents: s.plCents,
     range: range.label,
     carry: `of which carry fees ${signed(s.carryCents)}`,
+    ytd: { text: signed(year.plCents), sign: signOf(year.plCents) },
   };
 }
 
@@ -158,12 +163,16 @@ export function winLossHint(data, from, to, period) {
 export function streakModel(data) {
   const { current, bestWin, worstLoss } = streaks(data);
   const run = (n, kind) => (n ? `${n} ${kind}` : '—');
+  const rate = winLossStats(data, null, null).winRate;
   return {
     empty: !current,
     now: current ? run(current.n, current.kind) : '—',
     nowSign: current ? (current.kind === 'W' ? 'pos' : 'neg') : '',
     best: run(bestWin, 'W'),
     worst: run(worstLoss, 'L'),
+    bestRun: bestWin,
+    worstRun: worstLoss,
+    winRate: rate === null ? null : Math.round(rate * 100),
   };
 }
 
@@ -330,7 +339,7 @@ export function rowList(rows) {
     const li = el('li', { className: 'row' });
     const track = el('span', { className: 'rt', 'aria-hidden': 'true' });
     const fill = el('i', { className: r.cents < 0 ? 'dn' : 'up' });
-    const pct = r.count === 0 ? 0 : Math.max(3, pcts[i]);
+    const pct = r.cents ? Math.max(3, pcts[i]) : 0;
     fill.dataset.w = String(pct);
     fill.style.setProperty('--w', `${pct}%`);
     track.append(fill);
@@ -347,7 +356,7 @@ export function rowList(rows) {
   return ul;
 }
 
-const STRIP_H = 134; // drawn height of the two halves together (the model counts in DAILY_H)
+const STRIP_H = 180; // drawn height of the two halves together (the model counts in DAILY_H)
 
 // The bar strip: columns around a zero line, labelled S M T W T F S (week), by date, or by month.
 // Each column up to today has a pop-up; the columns are one Tab stop, moved along with the arrows.
@@ -423,10 +432,30 @@ function latestTip(trade, today) {
   return box;
 }
 
-function card(id, title) {
-  const c = el('section', { className: `tile dash-card dash-${id}` });
-  c.append(el('h2', {}, title));
-  return c;
+function card(id, title, { side, extra = '' } = {}) {
+  return kitCard({ title, side, className: `dash-card dash-${id} lift${extra ? ` ${extra}` : ''}` });
+}
+
+// A P/L figure in large type that counts up when its card comes into view.
+function countPnl(cents, className) {
+  const figure = pnlSpan(signed(cents), signOf(cents));
+  figure.dataset.count = String(fromCents(cents));
+  return wrap('p', className, figure);
+}
+
+// A count in large type that counts up (kind: int or pct).
+function countNumber(n, kind, className) {
+  const figure = el('span', {}, kind === 'pct' ? `${n}%` : String(n));
+  figure.dataset.count = String(n);
+  figure.dataset.kind = kind;
+  return wrap('p', className, figure);
+}
+
+// A line of text with a bold figure (a string or a node) in it.
+function sentence(className, ...parts) {
+  const p = el('p', { className });
+  p.append(...parts);
+  return p;
 }
 
 function wrap(tag, className, child) {
@@ -519,6 +548,13 @@ export function donutKey(items) {
   return ul;
 }
 
+// The ring with its key beside it (under it when the card is narrow).
+function donutRow(ring, key) {
+  const row = el('div', { className: 'dash-donut-row' });
+  row.append(ring, key);
+  return row;
+}
+
 function isEmpty(ctx) {
   return !hasActivity(periodSummary(ctx.data, ctx.range.from, ctx.range.to));
 }
@@ -550,7 +586,7 @@ function fixedCard(id, title, keyOf, keys) {
 
 // The sentence with its % and × figures in bold.
 function boldFigures(text) {
-  const p = el('p', { className: 'dash-sentence' });
+  const p = el('p', { className: 'note dash-sentence' });
   // split() with a capturing group puts the figures at the odd places.
   text.split(/(\d+%|\d+\.\d×)/).forEach((part, i) => p.append(i % 2 ? el('b', {}, part) : part));
   return p;
@@ -572,27 +608,97 @@ const winLossCard = {
   },
 };
 
-// Streaks, for the Review panel only: all trades, whatever the period.
-export function streaksTile(data) {
+// ---- Review cards: all trades, whatever the period ----
+
+function streaksCard(data) {
   const m = streakModel(data);
-  const c = el('div', { className: 'tile dash-chart dash-streaks' });
-  c.append(el('h3', {}, 'Streaks'));
+  const c = card('streaks', 'Streaks', { extra: 'w3' });
   if (m.empty) {
     c.append(hint('No trades yet'));
     return c;
   }
-  const tiles = el('div', { className: 'dash-tiles' });
-  for (const [label, text, sign] of [
-    ['Now', m.now, m.nowSign],
-    ['Best', m.best, m.best === '—' ? '' : 'pos'],
-    ['Worst', m.worst, m.worst === '—' ? '' : 'neg'],
+  const tiles = el('div', { className: 'three' });
+  for (const [label, value, kind, tone] of [
+    ['Longest winning run', m.bestRun, 'int', 'pos'],
+    ['Longest losing run', m.worstRun, 'int', 'neg'],
+    ['Win rate, all trades', m.winRate, 'pct', ''],
   ]) {
-    const tile = el('div', { className: 'dash-streak' });
-    tile.append(pnlSpan(text, sign, 'dash-streak-figure'), el('span', { className: 'dash-streak-label' }, label));
+    const tile = el('div');
+    tile.append(el('span', {}, label), value === null ? el('p', { className: 'mid' }, '—') : countNumber(value, kind, `mid ${tone}`.trim()));
     tiles.append(tile);
   }
-  c.append(tiles, el('p', { className: 'dash-range' }, 'All your trades, in the order you closed them'));
+  c.append(
+    tiles,
+    sentence('sub', 'Now: ', wrap('b', '', pnlSpan(m.now, m.nowSign))),
+    el('p', { className: 'dash-range' }, 'All your trades, in the order you closed them'),
+  );
   return c;
+}
+
+function runningCard(data) {
+  const points = runningPnl(data);
+  const c = card('running', 'Running P/L', { extra: 'w2' });
+  if (points.length) {
+    const count = closedInRange(data, null, null).length;
+    c.append(
+      countPnl(points[points.length - 1].cents, 'mid'),
+      sentence('sub', 'Your total after each trade · ', el('b', {}, String(count)), count === 1 ? ' trade' : ' trades'),
+    );
+  }
+  c.append(runningChart(points));
+  return c;
+}
+
+function monthsCard(data, today) {
+  const months = monthlyPnl(data, today);
+  const c = card('months', 'P/L by month');
+  c.append(el('p', { className: 'sub' }, 'Each month’s total, from the 0 line'), monthBars(months));
+  const best = months.reduce((a, b) => (b.cents > (a?.cents ?? 0) ? b : a), null);
+  if (best) {
+    const name = `${MONTHS[Number(best.ym.slice(5, 7)) - 1]} ${best.ym.slice(0, 4)}`;
+    c.append(sentence('note', 'Best month ', wrap('b', '', pnlSpan(`${name} ${signed(best.cents)}`, 'pos'))));
+  }
+  return c;
+}
+
+function reviewLine(label, value, sign, className = 'dash-review-line') {
+  const p = el('p', { className });
+  p.append(el('span', { className: 'dash-label' }, label), pnlSpan(value, sign));
+  return p;
+}
+
+// One time span of reviewModel.
+function sectionCard(s) {
+  const c = kitCard({ title: s.title, className: 'dash-card dash-section' });
+  const total = pnlSpan(s.pl, s.plSign);
+  c.append(
+    wrap('p', 'mid', total),
+    reviewLine('of which carry fees', s.carry, s.carrySign),
+    ...s.carryLines.map((l) => reviewLine(l.label, l.value, l.sign, 'dash-review-line dash-review-sub')),
+  );
+  const d = donutModel(s.wins, s.losses);
+  if (d) {
+    c.append(donutRow(
+      donut(d, s.winPct, 'win rate', s.winRate),
+      donutKey([['Wins', s.wins, '', 'donut-pos'], ['Losses', s.losses, '', 'donut-neg']]),
+    ));
+  } else {
+    c.append(el('p', { className: 'dash-review-line' }, s.winRate));
+  }
+  c.append(reviewLine('Average win', s.avgWin, s.avgWinSign), reviewLine('Average loss', s.avgLoss, s.avgLossSign));
+  for (const b of s.breakdowns) {
+    if (b.rows.length) c.append(el('h3', {}, b.title), rowList(b.rows));
+  }
+  return c;
+}
+
+// The Review grid: Running P/L, P/L by month, Streaks, then each time span.
+export function reviewGrid(data, today) {
+  const grid = el('div', { className: 'grid dash-grid' });
+  const sections = el('div', { className: 'dash-sections' });
+  sections.append(...reviewModel(data, today).map(sectionCard));
+  grid.append(runningCard(data), monthsCard(data, today), streaksCard(data), sections);
+  return grid;
 }
 
 // ---- position-size card with Edit groups ----
@@ -685,7 +791,7 @@ const sizeCard = {
       const b = breakdown(ctx.data, ctx.range.from, ctx.range.to, sizeKeyOf(g.boundaries));
       c.append(rowList(sizeRows(b, g.labels)));
     }
-    const controls = el('div', { className: 'dash-actions' });
+    const controls = el('div', { className: 'dash-actions dash-group-controls' });
     controls.append(keyed(button('Edit groups', 'link', () => {
       focusNext('boundary:0');
       ctx.setState({
@@ -714,13 +820,14 @@ export const CARDS = [
     render(ctx) {
       const positions = openPositions(ctx.data, ctx.today);
       if (!positions.length) return null;
-      const c = card('open', 'Open positions');
-      const ul = el('ul', { className: 'panel-list' });
+      const c = card('open', 'Open positions', { extra: 'w3' });
+      const ul = el('ul', { className: 'list' });
       for (const { trade, daysHeld } of positions) {
         const li = el('li');
         li.append(
-          el('span', { className: 'panel-text' }, openLabel(trade, daysHeld, ctx.today)),
-          keyed(button('Open', 'small', () => ctx.navigate(`#/trades/${encodeURIComponent(trade.id)}`)), `open:${trade.id}`),
+          sideTag(typeOf(trade)),
+          el('span', { className: 'nm' }, openLabel(trade, daysHeld, ctx.today)),
+          keyed(button('Open', 'btn sm', () => ctx.navigate(`#/trades/${encodeURIComponent(trade.id)}`)), `open:${trade.id}`),
         );
         ul.append(li);
       }
@@ -731,41 +838,35 @@ export const CARDS = [
   {
     id: 'pnl',
     render(ctx) {
-      const m = pnlCardModel(ctx.data, ctx.range, ctx.period);
-      const c = card('pnl', 'Profit / loss');
+      const m = pnlCardModel(ctx.data, ctx.range, ctx.period, ctx.today);
+      const strip = !m.empty && ctx.period !== 'today' ? stripModel(ctx.data, ctx.range.from, ctx.range.to, ctx.today) : null;
+      const side = strip ? `by ${strip.unit}` : undefined;
+      const c = card('pnl', 'Profit / loss', { side, extra: 'w2' });
+      const ytd = sentence('sub dash-ytd', 'After fees · Year to date ', wrap('b', '', pnlSpan(m.ytd.text, m.ytd.sign)));
       if (m.empty) {
-        c.append(hint(m.empty), el('p', { className: 'dash-range' }, m.range));
+        c.append(hint(m.empty), ytd, el('p', { className: 'dash-range' }, m.range));
         return c;
       }
-      c.append(
-        wrap('p', 'dash-big', pnlSpan(m.pl, m.plSign)),
-        el('p', { className: 'dash-range' }, m.range),
-        el('p', { className: 'dash-carry' }, m.carry),
-      );
-      if (ctx.period !== 'today') c.append(barStrip(stripModel(ctx.data, ctx.range.from, ctx.range.to, ctx.today), ctx));
+      c.append(countPnl(m.plCents, 'big'), ytd, el('p', { className: 'dash-range' }, `${m.range} · ${m.carry}`));
+      if (strip) c.append(barStrip(strip, ctx));
       return c;
     },
   },
   {
     id: 'latest',
     render(ctx) {
-      const c = card('latest', 'Latest trades');
+      const c = card('latest', 'Latest trades', { side: 'last 6' });
       const rows = latestTrades(ctx.data, 6);
       if (!rows.length) {
         c.append(hint('No trades yet'));
       } else {
         const ul = el('ul', { className: 'dash-latest-list' });
         for (const r of rows) {
-          const a = keyed(el('a', { href: `#/calendar/${r.dateSold}`, className: 'dash-latest-row' }), `latest:${r.id}`);
-          const dot = el('span', { className: `grade${r.grade ? ` grade-${r.grade}` : ''}` });
-          dot.append(el('span', { className: 'swatch', role: 'img', 'aria-label': GRADE_NAMES[r.grade] || 'No grade' }));
-          a.append(
-            dot,
-            el('span', { className: 'dash-label' }, r.name),
-            el('span', { className: 'dash-date' }, r.date),
-            pnlSpan(r.pl, r.plSign),
-          );
           const trade = ctx.data.trades.find((t) => t.id === r.id);
+          const a = keyed(el('a', { href: `#/calendar/${r.dateSold}`, className: 'dash-latest-row' }), `latest:${r.id}`);
+          const name = el('span', { className: 'nm dash-label' }, r.name);
+          name.append(el('small', {}, r.date));
+          a.append(sideTag(typeOf(trade)), name, gradePill(r.grade), wrap('b', '', pnlSpan(r.pl, r.plSign)));
           attachTip(a, () => latestTip(trade, ctx.today), { tap: 'through' });
           const li = el('li');
           li.append(a);
@@ -773,7 +874,7 @@ export const CARDS = [
         }
         c.append(ul);
       }
-      c.append(wrap('p', 'dash-footer', keyed(el('a', { href: '#/sheet' }, 'Open Sheet'), 'open-sheet')));
+      c.append(wrap('p', 'note dash-footer', keyed(el('a', { href: '#/sheet', className: 'btn link' }, 'Open Sheet'), 'open-sheet')));
       return c;
     },
   },
@@ -782,8 +883,20 @@ export const CARDS = [
     render(ctx) {
       const m = countsModel(ctx.data, ctx.range.from, ctx.range.to);
       const c = card('trades', 'Trades');
-      if (m.empty) c.append(hint(emptyText(ctx.period)));
-      else c.append(el('p', { className: 'dash-line' }, m.trades), el('p', { className: 'dash-line' }, m.days));
+      if (m.empty) {
+        c.append(hint(emptyText(ctx.period)));
+        return c;
+      }
+      const { trades, tradingDays } = periodSummary(ctx.data, ctx.range.from, ctx.range.to);
+      const line = sentence('sub', 'on ', el('b', {}, m.days));
+      if (tradingDays) line.append(' · about ', el('b', {}, (trades.length / tradingDays).toFixed(1)), ' a day');
+      c.append(countNumber(trades.length, 'int', 'big'), line);
+      const big = winLossModel(ctx.data, ctx.range.from, ctx.range.to).bigRows;
+      if (big.length) {
+        const note = el('div', { className: 'note' });
+        for (const r of big) note.append(sentence('', `${r.label} `, wrap('b', '', pnlSpan(r.pl, r.plSign))));
+        c.append(note);
+      }
       return c;
     },
   },
@@ -796,11 +909,11 @@ export const CARDS = [
       if (m.empty) c.append(hint(emptyText(ctx.period)));
       else if (!d) c.append(el('p', { className: 'dash-line' }, m.longShort));
       else {
-        c.append(
+        c.append(donutRow(
           donut(d, String(d.total), d.total === 1 ? 'trade' : 'trades', `${d.long.count} long, ${d.short.count} short, ${m.trades}`,
             hoverCapable() ? periodSides(ctx.data, ctx.range.from, ctx.range.to) : null),
           donutKey([['Long', d.long.count, d.long.pct, 'donut-pos'], ['Short', d.short.count, d.short.pct, 'donut-neg']]),
-        );
+        ));
       }
       return c;
     },
