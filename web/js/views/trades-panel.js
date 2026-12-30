@@ -5,7 +5,7 @@ import { formatDateLong } from '../dates.js';
 import { el, button } from '../ui/dom.js';
 import { card, sideTag } from '../ui/kit.js';
 
-const editHash = (id) => `#/trades/${encodeURIComponent(id)}`;
+export const editHash = (id) => `#/trades/${encodeURIComponent(id)}`;
 
 function pnlClass(v) {
   const n = Number(v);
@@ -35,13 +35,22 @@ function block(title, rows, empty) {
 }
 
 // date: the day shown under "Logged on" ('yyyy-MM-dd').
-export function renderTradesPanel(panel, { data, today, date, navigate }) {
-  const go = (label, id) => button(label, 'btn sm', () => navigate(editHash(id)));
-  const open = openPositions(data, today).map(({ trade, daysHeld }) =>
-    row(trade, positionFacts(trade, daysHeld, today), go('Open', trade.id)));
+function loggedBlock({ data, date, navigate }) {
   const logged = closedOn(data, date).map((t) =>
-    row(t, t.strategy, el('b', { className: pnlClass(t.profit_loss) }, formatSigned(t.profit_loss)), go('Edit', t.id)));
+    row(t, t.strategy, el('b', { className: pnlClass(t.profit_loss) }, formatSigned(t.profit_loss)),
+      button('Edit', 'btn sm', () => navigate(editHash(t.id)))));
+  return block(`Logged on ${formatDateLong(date)}`, logged, 'Nothing logged on this day');
+}
+
+// The phone shows only this list (open positions are chips in its first step).
+export function renderLogged(panel, opts) {
+  panel.replaceChildren(loggedBlock(opts));
+}
+
+export function renderTradesPanel(panel, { data, today, date, navigate }) {
+  const open = openPositions(data, today).map(({ trade, daysHeld }) =>
+    row(trade, positionFacts(trade, daysHeld, today), button('Open', 'btn sm', () => navigate(editHash(trade.id)))));
   panel.replaceChildren(
     block('Open positions', open, 'No open positions'),
-    block(`Logged on ${formatDateLong(date)}`, logged, 'Nothing logged on this day'));
+    loggedBlock({ data, date, navigate }));
 }

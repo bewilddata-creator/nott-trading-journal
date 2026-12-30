@@ -1,5 +1,6 @@
-// Form controls of the Trade logging page. Every builder works on the view being mounted
-// (module-level v, set by mountForm); changes go back through the view's hooks
+// Form controls of the Trade logging page, and the laptop's arrangement of them (the phone's is
+// trade-steps.js). Every builder works on the view being mounted (module-level v, set by
+// bindView); changes go back through the view's hooks
 // (v.changed, v.touch, v.renderErrors, v.enqueue, v.onSave, v.onCancel, v.onDelete).
 import {
   TRADE_RULES, sizeLabel, sizeSummary, listOptions, findListValue, instrumentBelongs, isActiveRow, pnlInputSign,
@@ -19,10 +20,17 @@ const SIZE_NUM = { decimals: 0, maxDecimals: 2 };
 
 let v = null;
 
-export function mountForm(view) {
+// Starts a fresh set of controls for the view.
+export function bindView(view) {
   v = view;
+  Object.assign(v, { touched: new Set(), showAll: false, errEls: {}, focusEls: {}, selects: {}, lastOpenDate: v.form.date_opened });
+}
+
+export function mountForm(view) {
+  bindView(view);
   const f = v.form;
-  Object.assign(v, { touched: new Set(), showAll: false, errEls: {}, focusEls: {}, selects: {}, lastOpenDate: f.date_opened });
+  v.showErrors = focusFirstError;
+  v.paintFacts = null;
   const section = (title, side, ...children) => {
     const node = card({ title, side });
     node.append(...children);
@@ -38,7 +46,7 @@ export function mountForm(view) {
   const market = listSelect('market');
   const name = listSelect('instrument');
   const type = choice('type', [['LONG', 'Long'], ['SHORT', 'Short']]);
-  const status = choice('status', [['closed', 'Closed today'], ['open', 'Still open']], { onPick: () => showClosedFields() });
+  const status = statusChoice();
   const position = section('Position', null,
     group('g3',
       field('Market', market, 'market', null, addControl('market', '+ Add')),
@@ -47,6 +55,55 @@ export function mountForm(view) {
     group('g2', field('Type', type, 'type'), field('Status', status, 'status')));
 
   // Size
+  const [sizeRows, sizeError, addSize] = sizeControls();
+  const sizes = section('Size (USDT)', null, sizeRows, sizeError, addSize);
+  sizes.querySelector('h2').append(v.sizeSummary);
+
+  // Numbers (Nott's order, 29 Dec 2026): Entry | Exit, then Total coin, Profit/loss, Date sold.
+  const n = numberFields();
+  const numbers = section('Prices and result', null,
+    group('g3', n.entry, n.exit, n.coin),
+    group('g2', n.pl, n.sold),
+    n.partialHint);
+
+  // Plan
+  const plan = section('Plan', null, group('g2',
+    field('Strategy', listSelect('strategy'), 'strategy', null, addControl('strategy', '+ New')),
+    field('Rule break', choice('rule_break', TRADE_RULES.rule_break), 'rule_break')));
+
+  // Feelings
+  const feelings = section('Feelings', 'optional', ...feelingFields());
+
+  // Grade: tapping the picked grade again clears it.
+  const grades = choice('grade', [['green', 'Good'], ['yellow', 'Medium'], ['red', 'Bad']], { clearable: true });
+  const gradeField = field('Grade', grades, 'grade');
+  gradeField.classList.add('grade-field'); // the card's title already says it
+  const grade = section('Grade', 'optional', gradeField, gradeNoteField());
+
+  // Floating save bar, with messages about its buttons (e.g. why Delete was refused) under it.
+  v.draftEl = el('span', { className: 'draft-note' }, draftNote());
+  v.savedEl = el('span', { className: 'saved', role: 'status' });
+  v.saveButton = button(f.isNew ? 'Save trade' : 'Save changes', 'btn pri', v.onSave);
+  const bar = group('savebar',
+    group('savebar-text', v.draftEl, v.savedEl),
+    button('Cancel', 'btn', v.onCancel),
+    v.saveButton);
+  if (!f.isNew) bar.append(button('Delete trade', 'btn danger', v.onDelete));
+  v.actionMsgEl = el('p', { className: 'form-alert alert-text', role: 'alert' });
+
+  v.formHost.replaceChildren(position, sizes, numbers, plan, feelings, grade, group('savewrap', bar, v.actionMsgEl));
+  refreshSelects();
+  v.renderErrors();
+}
+
+function focusFirstError(errs) {
+  // First visible error in page order (size rows are rebuilt, so map order is not page order).
+  const first = [...v.formHost.querySelectorAll('.field-error')].find((p) => p.textContent);
+  (v.focusEls[first?.dataset.key] || v.focusEls[Object.keys(errs)[0]])?.focus();
+}
+
+// The size rows, their error line and "+ Add size"; v.sizeSummary is for the caller to place.
+export function sizeControls() {
   v.sizesHost = el('div', { className: 'size-rows' });
   v.sizeSummary = el('small', { className: 'size-summary' });
   v.addSize = button('+ Add size', 'btn sm add-size', () => {
@@ -55,12 +112,13 @@ export function mountForm(view) {
     v.changed('sizes');
     v.focusEls[`sizes.${v.form.sizes.length - 1}`]?.focus();
   });
-  const sizes = section('Size (USDT)', null, v.sizesHost, errEl('sizes'), v.addSize);
-  sizes.querySelector('h2').append(v.sizeSummary);
+  const nodes = [v.sizesHost, errEl('sizes'), v.addSize];
   renderSizes();
+  return nodes;
+}
 
-  // Numbers (Nott's order, 29 Dec 2026): Entry | Exit, then Total coin, Profit/loss, Date sold.
-  // Exit, Profit/loss, Date sold and the partial-close hint show only for a closed trade.
+// Exit, Profit/loss, Date sold and the partial-close hint show only for a closed trade.
+export function numberFields() {
   const pl = numberInput('profit_loss');
   const paintPl = () => { pl.dataset.sign = pnlInputSign(pl.value); };
   pl.addEventListener('input', paintPl);
@@ -81,55 +139,35 @@ export function mountForm(view) {
     closedOnly(el('p', { className: 'field-hint' }, 'Partial close? Log the closed part as a separate trade')),
   ];
   const [exitF, plF, soldF, partialHint] = v.closedEls;
-  const numbers = section('Prices and result', null,
-    group('g3',
-      field('Entry price (avg)', entry, 'entry_price'), exitF,
-      field('Total coin', coin, 'total_vol', 'Amount of coin received')),
-    group('g2', plF, soldF),
-    partialHint);
   showClosedFields();
-
-  // Plan
-  const plan = section('Plan', null, group('g2',
-    field('Strategy', listSelect('strategy'), 'strategy', null, addControl('strategy', '+ New')),
-    field('Rule break', choice('rule_break', TRADE_RULES.rule_break), 'rule_break')));
-
-  // Feelings
-  const feelings = section('Feelings', 'optional',
-    field('Before going in', textArea('feeling_before', 'e.g. Calm, waited for the retest'), 'feeling_before'),
-    field('During the position', textArea('feeling_during', 'e.g. Nervous when it dipped under entry'), 'feeling_during'),
-    field('After closing', textArea('feeling_after', 'e.g. Glad I kept to the plan'), 'feeling_after'));
-
-  // Grade: tapping the picked grade again clears it.
-  const grades = choice('grade', [['green', 'Good'], ['yellow', 'Medium'], ['red', 'Bad']], { clearable: true });
-  const gradeNote = textInput('grade_note');
-  gradeNote.placeholder = 'e.g. Followed every rule';
-  const gradeField = field('Grade', grades, 'grade');
-  gradeField.classList.add('grade-field'); // the card's title already says it
-  const grade = section('Grade', 'optional', gradeField, field('Grade note', gradeNote, 'grade_note'));
-
-  // Floating save bar, with messages about its buttons (e.g. why Delete was refused) under it.
-  v.draftEl = el('span', { className: 'draft-note' }, draftNote());
-  v.savedEl = el('span', { className: 'saved', role: 'status' });
-  v.saveButton = button(f.isNew ? 'Save trade' : 'Save changes', 'btn pri', v.onSave);
-  const bar = group('savebar',
-    group('savebar-text', v.draftEl, v.savedEl),
-    button('Cancel', 'btn', v.onCancel),
-    v.saveButton);
-  if (!f.isNew) bar.append(button('Delete trade', 'btn danger', v.onDelete));
-  v.actionMsgEl = el('p', { className: 'form-alert alert-text', role: 'alert' });
-
-  v.formHost.replaceChildren(position, sizes, numbers, plan, feelings, grade, group('savewrap', bar, v.actionMsgEl));
-  refreshSelects();
-  v.renderErrors();
+  return {
+    entry: field('Entry price (avg)', entry, 'entry_price'), exit: exitF,
+    coin: field('Total coin', coin, 'total_vol', 'Amount of coin received'),
+    pl: plF, sold: soldF, partialHint,
+  };
 }
+
+export const feelingFields = () => [
+  field('Before going in', textArea('feeling_before', 'e.g. Calm, waited for the retest'), 'feeling_before'),
+  field('During the position', textArea('feeling_during', 'e.g. Nervous when it dipped under entry'), 'feeling_during'),
+  field('After closing', textArea('feeling_after', 'e.g. Glad I kept to the plan'), 'feeling_after'),
+];
+
+export function gradeNoteField() {
+  const input = textInput('grade_note');
+  input.placeholder = 'e.g. Followed every rule';
+  return field('Grade note', input, 'grade_note');
+}
+
+export const statusChoice = () =>
+  choice('status', [['closed', 'Closed today'], ['open', 'Still open']], { onPick: () => showClosedFields() });
 
 // What the save bar says about the draft: nothing until there is something to keep.
 export function draftNote(view = v) {
   return view.dirty ? 'Draft kept on this device' : '';
 }
 
-function field(label, control, key, hint, extra) {
+export function field(label, control, key, hint, extra) {
   const wrap = el('div', { className: 'field' });
   const isGroup = control.getAttribute('role') === 'group';
   if (isGroup) {
@@ -152,14 +190,14 @@ function field(label, control, key, hint, extra) {
   return wrap;
 }
 
-function errEl(key) {
+export function errEl(key) {
   const p = el('p', { className: 'field-error' });
   p.dataset.key = key;
   v.errEls[key] = p;
   return p;
 }
 
-function textInput(key, type = 'text') {
+export function textInput(key, type = 'text') {
   const i = el('input', { type, value: v.form[key] ?? '' });
   i.addEventListener('input', () => { v.form[key] = i.value; v.changed(key); });
   i.addEventListener('blur', () => v.touch(key));
@@ -194,7 +232,7 @@ function showClosedFields() {
 
 // A sliding switch bound to one form value. Each button carries its value as a class (pick-LONG),
 // for the colour of the pressed one.
-function choice(key, options, { onPick, clearable = false } = {}) {
+export function choice(key, options, { onPick, clearable = false } = {}) {
   const g = seg(options, v.form[key], (value) => {
     v.form[key] = value;
     onPick?.();
@@ -212,16 +250,19 @@ function choice(key, options, { onPick, clearable = false } = {}) {
 
 function listSelect(key) {
   const sel = el('select');
-  sel.addEventListener('change', () => {
-    v.form[key] = sel.value;
-    if (key === 'market' && !instrumentBelongs(v.ctx.data.lists, v.form.instrument, v.form.market)) v.form.instrument = '';
-    if (key === 'market') refreshSelects();
-    v.touch(key);
-    v.changed(key);
-  });
+  sel.addEventListener('change', () => pickValue(key, sel.value));
   v.selects[key] = sel;
   v.focusEls[key] = sel;
   return sel;
+}
+
+// A market, name or strategy was picked from its list.
+export function pickValue(key, value) {
+  v.form[key] = value;
+  if (key === 'market' && !instrumentBelongs(v.ctx.data.lists, v.form.instrument, value)) v.form.instrument = '';
+  if (key === 'market') refreshSelects();
+  v.touch(key);
+  v.changed(key);
 }
 
 // Options are rebuilt only when they change, so an open dropdown is left alone.
@@ -240,14 +281,27 @@ export function refreshSelects(view = v) {
   v = view;
   const lists = v.ctx.data.lists;
   const f = v.form;
-  fillSelect(v.selects.market, listOptions(lists, 'market', { keep: f.market }), f.market);
-  fillSelect(v.selects.instrument, listOptions(lists, 'instrument', { parent: f.market, keep: f.instrument }), f.instrument);
-  fillSelect(v.selects.strategy, listOptions(lists, 'strategy', { keep: f.strategy }), f.strategy);
+  // Laptop: selects. Phone: controls with their own _fill (trade-steps.js).
+  const fill = (key, values) => {
+    const control = v.selects[key];
+    if (control._fill) control._fill(values, f[key]);
+    else fillSelect(control, values, f[key]);
+  };
+  fill('market', listOptions(lists, 'market', { keep: f.market }));
+  fill('instrument', listOptions(lists, 'instrument', { parent: f.market, keep: f.instrument }));
+  fill('strategy', listOptions(lists, 'strategy', { keep: f.strategy }));
 }
 
 // "+ Add" / "+ New": an inline text input that adds a value to the list and selects it.
-function addControl(list, label) {
+export function addControl(list, label) {
   const wrap = el('div', { className: 'add-control' });
+  const { toggle, box } = addParts(list, label, 'link');
+  wrap.append(toggle, box);
+  return wrap;
+}
+
+// The button that opens the box, and the box, for callers that place them apart.
+export function addParts(list, label, className) {
   const box = el('div', { className: 'add-box', hidden: true });
   const input = el('input', { type: 'text', maxLength: TRADE_RULES.textMax, 'aria-label': `New ${list === 'instrument' ? 'name' : list}` });
   const add = () => {
@@ -277,11 +331,11 @@ function addControl(list, label) {
     if (e.key === 'Escape') box.hidden = true;
   });
   box.append(input, button('Add', 'btn sm', add));
-  wrap.append(button(label, 'link', () => {
+  const toggle = button(label, className, () => {
     box.hidden = !box.hidden;
     if (!box.hidden) input.focus();
-  }), box);
-  return wrap;
+  });
+  return { toggle, box };
 }
 
 export function renderSizes(view = v) {

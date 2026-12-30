@@ -1,6 +1,8 @@
-// Trade logging page: the trade form (left) and the side panel (right).
-// The form is built once per route visit; later data only refreshes the panel and the
-// list-backed selects, so nothing the user is typing is ever rebuilt underneath them.
+// Trade logging page. Laptop: the trade form beside the side panel. Phone: the same form in four
+// steps (trade-steps.js). Both work on one v.form and draft.
+// The page is built once per route visit (and again when the window crosses the two layouts);
+// later data only refreshes the panel and the list-backed choices, so nothing the user is typing
+// is ever rebuilt underneath them.
 import {
   emptyForm, rollToToday, fromTrade, validateTrade, toPayload, sizeSummary, editSyncAction, followOpenDate as followDates, linkedFeeCount,
   positionName,
@@ -9,8 +11,10 @@ import { showNotice, clearNotice, NOTICE_COPY } from '../ui/notice.js';
 import { el } from '../ui/dom.js';
 import { watchCards } from '../ui/motion.js';
 import { burst } from '../ui/coins.js';
-import { renderTradesPanel } from './trades-panel.js';
+import { isPhone } from '../ui/layout.js';
+import { renderTradesPanel, renderLogged } from './trades-panel.js';
 import { mountForm, refreshSelects, renderSizes, draftNote } from './trade-form.js';
+import { mountSteps } from './trade-steps.js';
 
 const STORE_FAILED = 'This change could not be stored on this device. Try again.';
 const DRAFT_DELAY = 300;
@@ -112,7 +116,7 @@ function teardown() {
   if (v && v.noticeToken) clearNotice(v.noticeToken);
 }
 
-function fresh(root, ctx) {
+function fresh(root, ctx, step = 0) {
   teardown();
   const { data, id } = ctx;
   const trade = id ? (data.trades || []).find((t) => t.id === id) : null;
@@ -122,15 +126,10 @@ function fresh(root, ctx) {
     mode: 'form', root, id, ctx, key: draftKey(id), form, dirty: restored,
     awaitingOwn: !!id && hasQueued(ctx.store, id), rejectedConflict: false, conflictFor: null, noticeToken: null,
     container: el('div', { className: 'trades-page' }),
-    formHost: el('section', { className: 'stack trade-form' }),
-    panel: el('aside', { className: 'stack trades-panel' }),
+    phone: isPhone(), step, trade,
     changed, touch, renderErrors, enqueue, scheduleDraft, onSave, onCancel, onDelete,
   };
-  const cols = el('div', { className: 'cols' });
-  cols.append(v.formHost, v.panel);
-  v.container.append(pageHead(trade, ctx.today), cols);
-  mountForm(v);
-  renderPanel();
+  buildPage();
   root.replaceChildren(v.container);
   watchCards(v.container, ctx.animate);
   if (flashNext) {
@@ -147,10 +146,38 @@ function pageHead(trade, today) {
   return head;
 }
 
+// Fills the page in its layout, from v.form.
+function buildPage() {
+  v.formHost = el('section', { className: v.phone ? 'stack trade-form trade-steps' : 'stack trade-form' });
+  v.panel = el('aside', { className: 'stack trades-panel' });
+  const head = pageHead(v.trade, v.ctx.today);
+  if (v.phone) {
+    v.dock = el('div', { className: 'dockwrap' });
+    v.container.replaceChildren(head, v.formHost, v.panel, v.dock);
+    mountSteps(v);
+  } else {
+    const cols = el('div', { className: 'cols' });
+    cols.append(v.formHost, v.panel);
+    v.container.replaceChildren(head, cols);
+    mountForm(v);
+  }
+  renderPanel();
+}
+
+// The window was resized across the two layouts mid-entry: the same form, arranged anew.
+function switchLayout() {
+  const { touched, showAll } = v;
+  v.phone = !v.phone;
+  buildPage();
+  Object.assign(v, { touched, showAll });
+  v.renderErrors();
+  watchCards(v.container, false);
+}
+
 // The form again (blank after a save or Cancel, or on a new day). Its cards are already seen,
 // so they show at once.
 function remountForm() {
-  mountForm(v);
+  (v.phone ? mountSteps : mountForm)(v);
   watchCards(v.formHost, false);
 }
 
@@ -171,13 +198,14 @@ function reloadFromStored() {
   dropDraft();
   if (v.noticeToken) clearNotice(v.noticeToken);
   v.noticeToken = null;
-  fresh(v.root, { ...v.ctx, animate: false });
+  fresh(v.root, { ...v.ctx, animate: false }, v.step);
 }
 
 // Later data for the same route visit: panel and selects only, plus edit-conflict checks.
 function update(ctx) {
   v.ctx = ctx;
   const { data, store, id } = ctx;
+  if (v.phone !== isPhone()) switchLayout();
   if (id) {
     const queued = hasQueued(store, id);
     const trade = (data.trades || []).find((t) => t.id === id);
@@ -222,7 +250,13 @@ function update(ctx) {
 function renderPanel() {
   const f = v.form;
   const date = f.status === 'closed' && /^\d{4}-\d{2}-\d{2}$/.test(f.date_sold) ? f.date_sold : v.ctx.today;
-  renderTradesPanel(v.panel, { data: v.ctx.data, today: v.ctx.today, date, navigate: v.ctx.navigate });
+  const opts = { data: v.ctx.data, today: v.ctx.today, date, navigate: v.ctx.navigate };
+  if (v.phone) {
+    renderLogged(v.panel, opts);
+    v.paintOpen();
+  } else {
+    renderTradesPanel(v.panel, opts);
+  }
   // A redraw of a visit already on screen: no motion. (The first draw is not on the page yet.)
   if (v.panel.isConnected) watchCards(v.panel, false);
 }
@@ -247,6 +281,7 @@ function changed(key) {
   if (key === 'date_opened') followOpenDate();
   if (String(key).startsWith('sizes')) v.sizeSummary.textContent = sizeSummary(v.form.sizes);
   renderErrors();
+  v.paintFacts?.();
   if (key === 'date_sold' || key === 'status') renderPanel();
 }
 
@@ -291,12 +326,7 @@ function flashSaved() {
 function onSave() {
   v.showAll = true;
   const errs = renderErrors();
-  if (Object.keys(errs).length) {
-    // First visible error in page order (size rows are rebuilt, so map order is not page order).
-    const first = [...v.formHost.querySelectorAll('.field-error')].find((p) => p.textContent);
-    (v.focusEls[first?.dataset.key] || v.focusEls[Object.keys(errs)[0]])?.focus();
-    return;
-  }
+  if (Object.keys(errs).length) return v.showErrors(errs);
   const f = v.form;
   const from = v.saveButton.getBoundingClientRect(); // before the form is replaced
   if (!enqueue('trade.save', toPayload(f))) return;
@@ -304,9 +334,11 @@ function onSave() {
   if (f.isNew) {
     v.form = emptyForm(v.ctx.today, { market: f.market, instrument: f.instrument, date_opened: f.date_opened, datesPicked: f.datesPicked });
     v.dirty = false;
+    v.step = 0;
     remountForm();
     renderPanel();
     flashSaved();
+    if (v.phone) window.scrollTo(0, 0);
     burst(from, BURST_COINS);
   } else {
     const to = returnTo();
@@ -323,6 +355,7 @@ function onCancel() {
   if (v.form.isNew) {
     v.form = emptyForm(v.ctx.today);
     v.dirty = false;
+    v.step = 0;
     remountForm();
     renderPanel();
   } else {

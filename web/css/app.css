@@ -441,6 +441,8 @@ dialog.choice p { margin: 0 0 16px; }
   body { font-size: 16px; line-height: 1.4; }
   /* Keeps a focused field or a scrolled-to row out from under the bar. */
   html { scroll-padding-bottom: calc(var(--tabbar-h) + 24px); }
+  /* ...and clear of the sticky dock of Log trade and the Settings save bar above it. */
+  html:has(.dock, .settings-bar) { scroll-padding-bottom: calc(var(--tabbar-h) + 84px); }
   html { scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px)); }
   main { padding: 6px max(16px, env(safe-area-inset-right, 0px)) calc(var(--tabbar-h) + 36px) max(16px, env(safe-area-inset-left, 0px)); }
 

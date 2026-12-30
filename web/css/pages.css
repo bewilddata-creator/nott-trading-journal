@@ -141,9 +141,59 @@
 }
 @media (max-width: 699.98px) {
   .trades-page > .hello { display: none; } /* the top bar names the page */
-  .trade-form .g2, .trade-form .g3 { grid-template-columns: minmax(0, 1fr); }
   .size-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
   .size-row .size-label, .size-row .field-error { grid-column: 1 / -1; }
-  .savewrap { bottom: calc(var(--tabbar-h) + 8px); }
-  .savebar { justify-content: flex-end; padding: 10px 12px; border-radius: 24px; }
+
+  /* Log trade in four steps (views/trade-steps.js). */
+  .trades-page { gap: 14px; }
+  .trade-steps { gap: 14px; }
+  .trade-steps .card { overflow: clip; } /* a step sliding in stays inside */
+  .steps { display: flex; gap: 6px; }
+  .steps i { flex: 1; height: 6px; border-radius: 999px; background: rgba(24,32,52,.1); overflow: hidden; }
+  .steps i::after { content: ""; display: block; height: 100%; width: 0; border-radius: 999px; background: var(--blue-ink); transition: width .5s var(--spring); }
+  .steps i.done::after { width: 100%; }
+  .step-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin: 0 2px; color: var(--ink2); }
+  .step-head p { margin: 0; }
+  .step-head b { color: var(--ink); }
+  .step-head button { margin-left: auto; min-height: 36px; font-size: 15px; }
+  .step-note { flex-basis: 100%; display: flex; gap: 12px; font-size: 13px; }
+  .step-note:not(:has(span:not(:empty))) { display: none; }
+  .step { display: flex; flex-direction: column; gap: 14px; animation: fromRight .35s cubic-bezier(.2,.8,.2,1); }
+  .step.back { animation-name: fromLeft; }
+  .step[hidden] { display: none; }
+  .trade-steps .field > label, .trade-steps .field > .label { font-size: 14px; }
+  .trade-steps .field small { font-size: 13px; font-weight: 500; color: var(--ink3); }
+  .trade-steps input:not([type="checkbox"]), .trade-steps select { min-height: 50px; border-radius: 16px; padding: 0 16px; scroll-margin-bottom: 28px; }
+  .trade-steps textarea { padding: 12px 16px; border-radius: 16px; scroll-margin-bottom: 28px; }
+  .trade-steps input[type="date"] { line-height: 48px; }
+  .trade-steps input[inputmode] { font-size: 18px; }
+  .trade-steps #tf-profit_loss { min-height: 64px; font-size: 26px; }
+  .trade-steps .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .trade-steps .pair:has(> [hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .trade-steps .pair input { padding: 0 12px; }
+  .trade-steps .size-row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: 4px 8px; }
+  .trade-steps .size-row input { padding: 0 10px; }
+  .trade-steps .size-row .btn { padding: 0 10px; }
+  .trade-steps .seg { align-self: stretch; }
+  .trade-steps .seg button { flex: 1; }
+  .seg-host { flex: 1 1 200px; min-width: 0; }
+  .seg-host .seg { overflow-x: auto; scrollbar-width: none; }
+  .chips button.add-chip { background: none; border: 1px dashed var(--hair2); }
+  .sizes-title { display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 600; color: var(--ink2); }
+  .sizes-title .size-summary { font-size: 14px; font-weight: 700; color: var(--ink); }
+  .grades { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .grades button { min-width: 0; height: 84px; padding: 0; border: 0; border-radius: 20px; box-shadow: none; font-weight: 800; font-size: 17px; background: var(--soft); color: var(--ink2); transition: transform .25s var(--spring), background .2s, color .2s; }
+  .grades button[aria-pressed="true"] { transform: scale(1.06); color: #fff; }
+  .grades button[aria-pressed="true"][data-v="Good"] { background: var(--green-ink); }
+  .grades button[aria-pressed="true"][data-v="Medium"] { background: var(--orange-ink); }
+  .grades button[aria-pressed="true"][data-v="Bad"] { background: var(--red-ink); }
+
+  /* Back / Next, stuck above the tab bar and its raised +. */
+  .dockwrap { position: sticky; bottom: calc(var(--tabbar-h) + 12px); z-index: 8; display: flex; flex-direction: column; gap: 8px; }
+  .dockwrap .form-alert { margin: 0; padding: 8px 18px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); }
+  .dockwrap .form-alert:empty { display: none; }
+  .dock { display: flex; gap: 10px; }
+  .dock .btn { flex: 1; padding: 0 12px; box-shadow: 0 14px 30px -14px rgba(24,32,52,.5); }
+  .dock .btn[hidden] { display: none; }
+  .dock .btn.back { flex: 0 0 80px; }
 }

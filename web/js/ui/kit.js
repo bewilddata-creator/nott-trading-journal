@@ -76,8 +76,8 @@ export function seg(options, value, onPick, { label, wide = false, clearable = f
   return group;
 }
 
-export const chips = (options, value, onPick, { wrap = false } = {}) =>
-  choiceGroup(wrap ? 'chips wrap' : 'chips', options, value, onPick);
+export const chips = (options, value, onPick, { wrap = false, clearable = false } = {}) =>
+  choiceGroup(wrap ? 'chips wrap' : 'chips', options, value, onPick, undefined, clearable);
 
 // The bottom sheet: one of them, built on first use.
 let sheet = null;

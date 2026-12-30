@@ -171,15 +171,20 @@ export function sizeLabel(i) {
   return i === 0 ? 'First entry' : `Add ${i}`;
 }
 
-// Live summary under the size rows. Rows that are not valid numbers yet are left out of the total.
-export function sizeSummary(sizes) {
-  const rows = Array.isArray(sizes) ? sizes : [];
+// Rows that are not valid numbers yet are left out of the total.
+export function sizeTotal(sizes) {
   let total = 0;
-  for (const s of rows) {
+  for (const s of Array.isArray(sizes) ? sizes : []) {
     const n = parseNumber(s && s.size);
     if (finite(n)) total += n;
   }
-  total = Math.round(total * 100) / 100;
+  return Math.round(total * 100) / 100;
+}
+
+// Live summary under the size rows.
+export function sizeSummary(sizes) {
+  const rows = Array.isArray(sizes) ? sizes : [];
+  const total = sizeTotal(rows);
   const adds = Math.max(0, rows.length - 1);
   const shown = formatNumber(total, Number.isInteger(total) ? 0 : 2);
   return `Total ${shown} · ${adds} ${adds === 1 ? 'add' : 'adds'}`;
