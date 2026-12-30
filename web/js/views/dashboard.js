@@ -64,7 +64,7 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
     const stick = el('div', { className: 'stick' });
     stick.append(switcher);
     page.append(stick);
-  } else page.append(head(sub, switcher));
+  } else page.append(...head(sub, switcher));
   let grid = cardGrid();
   if (period === 'custom' && state.customOpen) {
     // A typed or picked date redraws only the button text, the sub line and the cards: rebuilding the
@@ -120,14 +120,16 @@ function slideThumb(group, from, to) {
   placeThumb(group);
 }
 
+// Laptop head: the period switch on the left stays under the header while the page scrolls;
+// the page title sits on the right of the same row (Nott, 30 Dec 2026).
 function head(sub, switcher) {
-  const box = el('div', { className: 'hello dash-head' });
-  const title = el('div');
-  title.append(el('h1', {}, 'Dashboard'), sub);
-  const end = el('div', { className: 'end' });
-  end.append(switcher);
-  box.append(title, end);
-  return box;
+  const bar = el('div', { className: 'dash-bar' });
+  bar.append(switcher);
+  const title = el('div', { className: 'hello dash-head' });
+  const words = el('div');
+  words.append(el('h1', {}, 'Dashboard'), sub);
+  title.append(words);
+  return [bar, title];
 }
 
 function periodSwitch(period, today, data, state, setState, phone) {

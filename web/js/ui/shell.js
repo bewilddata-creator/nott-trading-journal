@@ -108,6 +108,10 @@ function watchScroll() {
   if (scrollWatched) return;
   scrollWatched = true;
   globalThis.window?.addEventListener('scroll', () => els.header.classList.toggle('stuck', window.scrollY > 4), { passive: true });
+  // The header's height (one or two rows) for things that stick just under it.
+  if (globalThis.ResizeObserver) {
+    new ResizeObserver(() => document.documentElement.style.setProperty('--head-h', `${els.header.offsetHeight}px`)).observe(els.header);
+  }
 }
 
 const coin = () => {
