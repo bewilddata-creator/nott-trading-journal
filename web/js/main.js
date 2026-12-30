@@ -15,6 +15,7 @@ import { renderDashboard } from './views/dashboard.js';
 import { renderCalendar } from './views/calendar.js';
 import { showNotice, clearNotice, NOTICE_COPY } from './ui/notice.js';
 import { clearPendingFocus } from './ui/focus.js';
+import { hideTip } from './ui/tip.js';
 import { tradingDate } from './dates.js';
 import { versionFromUrl, newerVersion } from './version.js';
 
@@ -173,6 +174,7 @@ function loadLine() {
 
 function renderRoute() {
   if (!main) return;
+  hideTip(); // its target is about to be redrawn
   drawnDay = tradingDate();
   // While Save / Discard / Stay is asked, Settings stays on screen whatever the address says.
   const { page, id } = parseRoute(askingLeave ? currentHash : location.hash);
@@ -215,6 +217,7 @@ function renderRoute() {
 }
 
 function showLogin(message = null) {
+  hideTip();
   discardSettings(); // signed out (or the session ended): unsaved Settings changes go
   closeDashExtras();
   clearPendingFocus();

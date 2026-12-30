@@ -6,6 +6,8 @@ import { sheetRows, sheetYears, periodInvalid } from '../sheet/model.js';
 import { listOptions } from '../trades/model.js';
 import { formatNumber } from '../format.js';
 import { el } from '../ui/dom.js';
+import { attachTip, tipLine } from '../ui/tip.js';
+import { svgEl } from './charts.js';
 
 const COLUMNS = [
   'Name', 'Date sold', 'Type', 'Total size', 'Qty', 'Total coin', 'Days held', 'Net P&L', 'Profit / loss', 'Carry fees',
@@ -192,7 +194,18 @@ function nameCell(r) {
     td.append(b);
   }
   td.append(document.createTextNode(r.name == null ? '' : String(r.name)));
+  if (r.held) td.append(' ', heldButton(r.held));
   return td;
+}
+
+// Clock and days, for a trade held at least one night; the pop-up gives the dates.
+function heldButton(held) {
+  const b = el('button', { type: 'button', className: 'held', 'aria-label': held.text });
+  const icon = svgEl('svg', { viewBox: '0 0 16 16', width: 12, height: 12, class: 'held-icon', 'aria-hidden': 'true', focusable: 'false' });
+  icon.append(svgEl('circle', { cx: 8, cy: 8, r: 6.25 }), svgEl('path', { d: 'M8 4.5V8l2.5 1.5' }));
+  b.append(icon, el('span', { className: 'held-days' }, held.label));
+  attachTip(b, () => tipLine(held.text.split(' · ')));
+  return b;
 }
 
 function sizeLineEls(r) {

@@ -15,6 +15,8 @@ import { openPositions, openLabel, nameKey, typeLabel, GRADE_NAMES } from '../tr
 import { bindNumberInput } from '../ui/number-input.js';
 import { keyed, focusNext, takePendingFocus } from '../ui/focus.js';
 import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
+import { attachTip, tipLine, hoverCapable } from '../ui/tip.js';
+import { barTipModel, barTradeCount, periodSides, latestTipRows } from '../ui/tip-text.js';
 import { el, button } from '../ui/dom.js';
 import { svgEl } from './charts.js';
 
@@ -343,18 +345,20 @@ export function rowList(rows) {
 }
 
 // The bar strip: columns around a zero line, labelled S M T W T F S (week), by date, or by month.
-function barStrip(m) {
+// Each column up to today has a pop-up; the columns are one Tab stop, moved along with the arrows.
+function barStrip(m, ctx) {
   const monthly = m.unit === 'month';
   const nameOf = (d) => d.name || formatDateLong(d.date);
   const named = m.days.filter((d) => d.pl).map((d) => `${nameOf(d)} ${d.pl}`);
   const none = `No profit or loss ${monthly ? 'in any month' : 'on any day'} yet`;
   const strip = el('div', {
     className: `dash-daily${m.days.length > 7 ? ' dash-daily-month' : ''}${m.days.length > 40 ? ' dash-daily-dense' : ''}`,
-    role: 'img',
+    role: 'group',
     'aria-label': named.length ? `${monthly ? 'Monthly' : 'Daily'} profit and loss: ${named.join(', ')}` : none,
   });
+  const cols = [];
   for (const d of m.days) {
-    const col = el('span', { className: `dash-day${d.future ? ' dash-day-future' : ''}`, title: d.pl ? `${nameOf(d)}  ${d.pl}` : nameOf(d) });
+    const col = el('span', { className: `dash-day${d.future ? ' dash-day-future' : ''}` });
     const up = el('span', { className: 'dash-day-up' });
     const down = el('span', { className: 'dash-day-down' });
     up.style.height = `${m.upPx}px`;
@@ -365,9 +369,47 @@ function barStrip(m) {
       (d.cents > 0 ? up : down).append(bar);
     }
     col.append(up, down, el('span', { className: `dash-day-label${d.labelEnd ? ' dash-day-label-end' : ''}` }, d.label));
+    if (!d.future) {
+      barTip(col, m.unit, d, ctx);
+      cols.push(col);
+    }
     strip.append(col);
   }
+  roving(cols);
   return strip;
+}
+
+function barTip(col, unit, d, ctx) {
+  const trades = barTradeCount(ctx.data, unit, d.date, ctx.range.from, ctx.range.to, ctx.today);
+  const t = barTipModel({ unit, date: d.date, cents: d.cents, trades }, ctx.today);
+  col.setAttribute('role', 'img');
+  col.setAttribute('aria-label', [t.when, t.pl, t.count].filter(Boolean).join(' · '));
+  keyed(col, `bar:${d.date}`);
+  attachTip(col, () => tipLine([t.when, t.pl && pnlSpan(t.pl, t.sign), t.count]));
+}
+
+// One Tab stop (the newest column); Left / Right / Home / End move between columns.
+function roving(cols) {
+  cols.forEach((col, i) => {
+    col.tabIndex = i === cols.length - 1 ? 0 : -1;
+    col.addEventListener?.('keydown', (e) => {
+      const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: cols.length - 1 }[e.key];
+      if (to === undefined || !cols[to]) return;
+      e.preventDefault();
+      col.tabIndex = -1;
+      cols[to].tabIndex = 0;
+      cols[to].focus();
+    });
+  });
+}
+
+function latestTip(trade, today) {
+  const box = el('div', { className: 'tip-details' });
+  for (const [label, value] of latestTipRows(trade, today)) {
+    if (label) box.append(el('span', { className: 'tip-label' }, label), el('span', { className: 'tip-num' }, value));
+    else box.append(el('span', { className: 'tip-wide' }, value));
+  }
+  return box;
 }
 
 function card(id, title) {
@@ -384,12 +426,13 @@ function wrap(tag, className, child) {
 
 const hint = (text) => el('p', { className: 'hint' }, text);
 
-// Two-part ring with a figure in the middle; part one is teal (.donut-pos), part two amber (.donut-neg).
-export function donut(d, centre, unit, ariaLabel) {
-  const size = 2 * DONUT_R + 24;
+const DONUT_SIZE = 2 * DONUT_R + 24;
+
+// The ring itself, drawn `px` wide.
+export function donutRing(d, px = DONUT_SIZE) {
+  const size = DONUT_SIZE;
   const mid = size / 2;
-  const box = el('div', { className: 'donut', role: 'img', 'aria-label': ariaLabel });
-  const svg = svgEl('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true' });
+  const svg = svgEl('svg', { width: px, height: px, viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true' });
   const ring = (cls, seg) => svgEl('circle', {
     class: cls, cx: mid, cy: mid, r: DONUT_R, fill: 'none', 'stroke-width': 16,
     'stroke-dasharray': `${seg.dash.toFixed(2)} ${d.circumference.toFixed(2)}`,
@@ -398,6 +441,40 @@ export function donut(d, centre, unit, ariaLabel) {
   svg.append(svgEl('circle', { class: 'donut-track', cx: mid, cy: mid, r: DONUT_R, fill: 'none', 'stroke-width': 16 }));
   if (d.long.dash > 0) svg.append(ring('donut-pos', d.long));
   if (d.short.dash > 0) svg.append(ring('donut-neg', d.short));
+  return svg;
+}
+
+// Segments that show their side's figures on hover or keyboard focus (mouse devices only).
+// sides: { long, short } from periodSides.
+function segmentTips(box, svg, d, sides) {
+  box.setAttribute('role', 'group');
+  svg.removeAttribute('aria-hidden');
+  for (const [key, cls] of [['long', 'donut-pos'], ['short', 'donut-neg']]) {
+    const ring = svg.querySelector(`circle.${cls}`);
+    if (!ring) continue;
+    const s = sides[key];
+    ring.setAttribute('tabindex', '0');
+    ring.setAttribute('role', 'img');
+    ring.setAttribute('aria-label', s.text);
+    ring.dataset.focus = `donut:${key}`;
+    // The pop-up points at the middle of the segment.
+    const anchor = () => {
+      const r = svg.getBoundingClientRect();
+      const angle = ((-d[key].offset + d[key].dash / 2) / d.circumference) * 2 * Math.PI;
+      const radius = (r.width / DONUT_SIZE) * DONUT_R;
+      const x = r.left + r.width / 2 + radius * Math.sin(angle);
+      const y = r.top + r.height / 2 - radius * Math.cos(angle);
+      return { left: x, right: x, top: y - 8, bottom: y + 8 };
+    };
+    attachTip(ring, () => tipLine([s.label, plural(s.count, 'trade', 'trades'), pnlSpan(signed(s.cents), signOf(s.cents))]), { tap: 'none', anchor });
+  }
+}
+
+// Two-part ring with a figure in the middle; part one is teal (.donut-pos), part two amber (.donut-neg).
+export function donut(d, centre, unit, ariaLabel, sides) {
+  const box = el('div', { className: 'donut', role: 'img', 'aria-label': ariaLabel });
+  const svg = donutRing(d);
+  if (sides) segmentTips(box, svg, d, sides);
   const mid2 = el('div', { className: 'donut-centre' });
   mid2.append(el('span', { className: 'donut-total' }, centre), el('span', { className: 'donut-unit' }, unit));
   box.append(svg, mid2);
@@ -639,7 +716,7 @@ export const CARDS = [
         el('p', { className: 'dash-range' }, m.range),
         el('p', { className: 'dash-carry' }, m.carry),
       );
-      if (ctx.period !== 'today') c.append(barStrip(stripModel(ctx.data, ctx.range.from, ctx.range.to, ctx.today)));
+      if (ctx.period !== 'today') c.append(barStrip(stripModel(ctx.data, ctx.range.from, ctx.range.to, ctx.today), ctx));
       return c;
     },
   },
@@ -662,6 +739,8 @@ export const CARDS = [
             el('span', { className: 'dash-date' }, r.date),
             pnlSpan(r.pl, r.plSign),
           );
+          const trade = ctx.data.trades.find((t) => t.id === r.id);
+          attachTip(a, () => latestTip(trade, ctx.today), { tap: 'through' });
           const li = el('li');
           li.append(a);
           ul.append(li);
@@ -692,7 +771,8 @@ export const CARDS = [
       else if (!d) c.append(el('p', { className: 'dash-line' }, m.longShort));
       else {
         c.append(
-          donut(d, String(d.total), d.total === 1 ? 'trade' : 'trades', `${d.long.count} long, ${d.short.count} short, ${m.trades}`),
+          donut(d, String(d.total), d.total === 1 ? 'trade' : 'trades', `${d.long.count} long, ${d.short.count} short, ${m.trades}`,
+            hoverCapable() ? periodSides(ctx.data, ctx.range.from, ctx.range.to) : null),
           donutKey([['Long', d.long.count, d.long.pct, 'donut-pos'], ['Short', d.short.count, d.short.pct, 'donut-neg']]),
         );
       }

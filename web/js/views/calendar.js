@@ -11,6 +11,9 @@ import { nameKey, typeLabel } from '../trades/model.js';
 import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
 import { pnlSpan, signOf, signed, plural } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
+import { attachTip, tipLine } from '../ui/tip.js';
+import { daySides, sideLine } from '../ui/tip-text.js';
+import { donutModel, donutRing } from './dashboard-cards.js';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const NOTHING = 'Nothing logged on this day';
@@ -72,7 +75,7 @@ export function renderCalendar(root, { data, id, today, navigate }) {
 
   const page = el('div', { className: 'calendar' });
   const tile = el('section', { className: 'tile cal-month' });
-  tile.append(header(ym, month, selected, go), grid(ym, month, selected, today, go));
+  tile.append(header(ym, month, selected, go), grid(data, ym, month, selected, today, go));
   const panel = dayPanel(data, selected, today);
   page.append(tile, panel);
 
@@ -103,7 +106,7 @@ function header(ym, month, selected, go) {
   return h;
 }
 
-function grid(ym, month, selected, today, go) {
+function grid(data, ym, month, selected, today, go) {
   const g = el('div', { className: 'cal-grid' });
   for (const w of WEEKDAYS) g.append(el('div', { className: 'cal-wd', 'aria-hidden': 'true' }, w));
   for (const week of monthGrid(ym)) {
@@ -120,10 +123,40 @@ function grid(ym, month, selected, today, go) {
       b.append(el('span', { className: 'cal-num' }, m.day));
       if (m.pl) b.append(pnlSpan(m.pl, m.plSign, 'cal-pl'));
       if (m.count) b.append(el('span', { className: 'cal-day-count' }, m.count));
+      // Mouse only: on touch screens a tap selects the day and its panel shows the same.
+      if (m.pl) attachTip(b, () => dayTip(data, date), { tap: 'none' });
       g.append(b);
     }
   }
   return g;
+}
+
+// The day's long / short ring and lines. A fees-only day has just the Fees line.
+function sidesBlock(d) {
+  const box = el('div', { className: 'day-sides' });
+  const ring = donutModel(d.long, d.short);
+  if (ring) box.append(donutRing(ring, 56));
+  const lines = el('div', { className: 'day-lines' });
+  for (const s of d.sides) lines.append(tipLine([sideLine(s), pnlSpan(signed(s.cents), signOf(s.cents))]));
+  if (d.hasFees && (d.feeCents !== 0 || !ring)) {
+    const fees = el('div', { className: 'tip-line' }, 'Fees ');
+    fees.append(pnlSpan(signed(d.feeCents), signOf(d.feeCents)));
+    lines.append(fees);
+  }
+  box.append(lines);
+  return box;
+}
+
+function dayTip(data, date) {
+  const d = daySides(data, date);
+  const box = el('div', { className: 'tip-day' });
+  box.append(el('div', { className: 'tip-head' }, formatDateLong(date)), sidesBlock(d));
+  if (d.sides.length) {
+    const total = el('div', { className: 'tip-total' });
+    total.append(el('span', {}, 'Day total'), pnlSpan(signed(d.totalCents), signOf(d.totalCents)));
+    box.append(total);
+  }
+  return box;
 }
 
 function dayPanel(data, date, today) {
@@ -138,6 +171,7 @@ function dayPanel(data, date, today) {
     return tile;
   }
   if (p.trades.length) {
+    tile.append(sidesBlock(daySides(data, date)));
     const ul = el('ul', { className: 'cal-list' });
     for (const t of p.trades) {
       const li = el('li');

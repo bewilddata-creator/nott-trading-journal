@@ -1,5 +1,5 @@
 import { formatSigned, formatMin, formatNumber } from '../format.js';
-import { formatDateLong, daysBetween } from '../dates.js';
+import { formatDateLong, daysBetween, MONTHS } from '../dates.js';
 import { isDateString } from '../trades/model.js';
 
 const SEARCH_FIELDS = ['instrument', 'market', 'strategy', 'rule_break', 'type', 'feeling_before', 'feeling_during', 'feeling_after', 'grade_note'];
@@ -46,6 +46,28 @@ function heldDays(trade, today) {
   return formatNumber(daysBetween(trade.date_opened, end), 0);
 }
 
+// '27 Dec', with the year when it is not today's.
+function shortDate(ymd, today) {
+  const year = ymd.slice(0, 4);
+  return `${Number(ymd.slice(8))} ${MONTHS[Number(ymd.slice(5, 7)) - 1]}${year === str(today).slice(0, 4) ? '' : ` ${year}`}`;
+}
+
+// The Sheet's marker on trades held at least one night: its short label and the pop-up's text.
+// null for a same-day trade, or without usable dates.
+export function heldMarker(trade, today) {
+  const open = trade.status === 'open';
+  const end = open ? today : trade.date_sold;
+  if (!validYmd(trade.date_opened) || !validYmd(end)) return null;
+  const n = daysBetween(trade.date_opened, end);
+  if (n < 1) return null;
+  const days = `${formatNumber(n, 0)} ${n === 1 ? 'day' : 'days'}`;
+  const opened = `opened ${shortDate(trade.date_opened, today)}`;
+  return {
+    label: `${formatNumber(n, 0)}d`,
+    text: open ? `Open for ${days} so far · ${opened}` : `Held ${days} · ${opened}, sold ${shortDate(end, today)}`,
+  };
+}
+
 export function periodInvalid({ period, from = '', to = '' } = {}) {
   return period === 'range' && !!from && !!to && from > to;
 }
@@ -69,6 +91,7 @@ function toRow(trade, sizes, fees, today) {
     type: trade.type,
     qty: mine.length,
     daysHeld: heldDays(trade, today),
+    held: heldMarker(trade, today),
     sizeLines: mine.map((s) => ({ date: formatDateLong(s.date), size: formatMin(s.size, 0) })),
     totalSize: formatMin(trade.total_size, 0),
     totalVol: formatMin(trade.total_vol, 4),

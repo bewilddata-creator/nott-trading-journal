@@ -7,6 +7,7 @@ import { CARDS, reviewModel, rowList, donut, donutKey, donutModel, streaksTile }
 import { runningChart, monthBars } from './charts.js';
 import { runningPnl, monthlyPnl } from '../analytics/insights.js';
 import { showNotice } from '../ui/notice.js';
+import { hideTip } from '../ui/tip.js';
 import { keyed, focusNext, captureFocus, restoreAfterRender } from '../ui/focus.js';
 import { pnlSpan } from '../ui/pnl.js';
 import { el, button } from '../ui/dom.js';
@@ -50,6 +51,7 @@ export function renderDashboard(root, { data, today, save, store, navigate, stat
     page.append(customRow(today, data, state, setState, () => {
       nameCustomButton(switcher.lastElementChild, periodRange('custom', today, state.custom), today);
       const next = cardGrid();
+      hideTip();
       grid.replaceWith(next);
       grid = next;
     }));

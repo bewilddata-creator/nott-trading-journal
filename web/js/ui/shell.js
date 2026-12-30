@@ -99,6 +99,8 @@ function watchMenu() {
     els.gear.focus();
   });
   globalThis.window?.addEventListener('hashchange', () => setMenu(false));
+  // The header sticks to the top; a line under it once the page has scrolled.
+  globalThis.window?.addEventListener('scroll', () => els.header.classList.toggle('stuck', window.scrollY > 0), { passive: true });
 }
 
 // The phone's gear button and the small menu under it (email, Settings, Sign out).
@@ -160,7 +162,7 @@ export function renderShell(root, { email, onSignOut, onRetry, dev = false }) {
   header.append(nav, account, gear, menu);
   const main = el('main', { id: 'page' });
   root.append(header, main, tabs.bar);
-  els = { links, status, main, gear, menu };
+  els = { header, links, status, main, gear, menu };
   watchMenu();
   setStatus({ state: 'saved', pending: 0 });
   return main;

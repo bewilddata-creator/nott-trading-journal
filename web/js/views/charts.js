@@ -4,6 +4,9 @@
 import { daysBetween, formatDateLong, MONTHS } from '../dates.js';
 import { signed, signOf } from '../ui/pnl.js';
 import { el } from '../ui/dom.js';
+import { showTip, hideTip, tipOwner, hoverCapable, tipLine } from '../ui/tip.js';
+import { runningTip, nearestIndex } from '../ui/tip-text.js';
+import { pnlSpan } from '../ui/pnl.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 export function svgEl(tag, attrs, text) {
@@ -103,6 +106,7 @@ export function runningChartModel(points, { w, h, pad }) {
   const now = mark(last, 'now');
   return {
     empty: false,
+    points: xy,
     path: xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' '),
     zeroY: yOf(0),
     yTicks,
@@ -177,7 +181,78 @@ export function runningChart(points) {
     svg.append(dot(m.low), text(m.low.x, m.low.y + 17, anchor, valueClass(m.low.sign), m.low.label));
   }
   svg.append(dot(m.now), text(m.now.labelX, m.now.labelY, 'end', valueClass(m.now.sign), m.now.label));
+  inspect(box, svg, m.points, points);
   return box;
+}
+
+// A guide line and dot that snap to the nearest point under the mouse or finger (or the arrow
+// keys), with that date's figures in a pop-up. app.css shows them only while the pop-up is open.
+function inspect(box, svg, xy, points) {
+  if (!box.addEventListener) return;
+  const { w, h, pad } = LINE;
+  const guide = svgEl('line', { y1: pad.top, y2: h - pad.bottom, class: 'chart-guide' });
+  const dot = svgEl('circle', { r: 4.5, class: 'chart-cursor' });
+  const marks = svgEl('g', { class: 'chart-hover' });
+  marks.append(guide, dot);
+  svg.append(marks);
+  const xs = xy.map(([x]) => x);
+  let at = xs.length - 1;
+  const content = () => {
+    const t = runningTip(points, at);
+    const node = el('div');
+    node.append(tipLine([t.date, pnlSpan(t.running, t.runningSign)]), tipLine([pnlSpan(t.day, t.daySign)]));
+    return node;
+  };
+  const show = (i) => {
+    at = i;
+    const [x, y] = xy[i];
+    guide.setAttribute('x1', x);
+    guide.setAttribute('x2', x);
+    dot.setAttribute('cx', x);
+    dot.setAttribute('cy', y);
+    showTip(box, content(), () => {
+      const r = svg.getBoundingClientRect();
+      const px = r.left + (x / w) * r.width;
+      const py = r.top + (y / h) * r.height;
+      return { left: px, right: px, top: py - 8, bottom: py + 8 };
+    });
+  };
+  const under = (e) => {
+    const r = svg.getBoundingClientRect();
+    return nearestIndex(xs, ((e.clientX - r.left) / r.width) * w);
+  };
+  const close = () => {
+    if (tipOwner() === box) hideTip();
+  };
+  box.tabIndex = 0;
+  let pressed = false;
+  // A tap on the point already shown closes it; a drag moves along the line.
+  box.addEventListener('pointerdown', (e) => {
+    pressed = true;
+    const i = under(e);
+    if (!hoverCapable() && tipOwner() === box && i === at) hideTip();
+    else show(i);
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (hoverCapable()) show(under(e));
+    else if (pressed && under(e) !== at) show(under(e));
+  });
+  for (const type of ['pointerup', 'pointercancel']) box.addEventListener(type, () => { pressed = false; });
+  box.addEventListener('pointerleave', () => {
+    if (hoverCapable()) close();
+  });
+  box.addEventListener('focus', () => {
+    if (hoverCapable() && box.matches(':focus-visible')) show(at);
+  });
+  box.addEventListener('blur', () => {
+    if (hoverCapable()) close();
+  });
+  box.addEventListener('keydown', (e) => {
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: xs.length - 1 }[e.key];
+    if (to === undefined || to < 0 || to >= xs.length) return;
+    e.preventDefault();
+    show(to);
+  });
 }
 
 const BARS = { w: 360, h: 200, pad: { left: 4, right: 4, top: 22, bottom: 22 } };

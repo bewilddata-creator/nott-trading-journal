@@ -30,13 +30,26 @@ body {
 
 #app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 
+/* The header stays in view while the page scrolls (Nott, 30 Dec 2026). It reaches over #app's own
+   top and side padding (--pad-*), so nothing shows above or beside it; it sits where it did. */
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 15; /* over the Sheet's header row and the Save bars */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  margin-bottom: 16px;
+  margin: calc(-1 * var(--pad-top)) calc(-1 * var(--pad-right)) 8px calc(-1 * var(--pad-left));
+  padding: var(--pad-top) var(--pad-right) 8px var(--pad-left);
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(154, 163, 176, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+  border-bottom: 1px solid transparent;
 }
+.topbar.stuck { border-bottom-color: var(--outline); box-shadow: 0 6px 12px rgba(0, 0, 0, .3); }
+/* Keeps a focused or scrolled-to control out from under the header. */
+html { scroll-padding-top: 72px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
 h1 { font: 600 15px/22px "Space Grotesk", sans-serif; text-transform: uppercase; margin: 0; }
 .dev-badge {
@@ -562,10 +575,13 @@ dialog.choice p { margin: 0 0 16px; }
 /* viewport-fit=cover (index.html): keep clear of the notch and the home indicator. All insets are
    0 on screens without them, so nothing changes there. */
 #app {
-  padding-top: calc(16px + env(safe-area-inset-top, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  --pad-top: calc(16px + env(safe-area-inset-top, 0px));
+  --pad-right: max(16px, env(safe-area-inset-right, 0px));
+  --pad-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-top: var(--pad-top);
+  padding-right: var(--pad-right);
   padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-left: var(--pad-left);
 }
 .trade-form .form-actions, .settings-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 
@@ -577,20 +593,20 @@ dialog.choice p { margin: 0 0 16px; }
   /* Keeps a focused field or a scrolled-to row out from under the bar. */
   html { scroll-padding-bottom: calc(var(--tabbar-h) + 24px); }
   #app {
-    padding-top: calc(12px + env(safe-area-inset-top, 0px));
-    padding-right: 12px;
+    --pad-top: calc(12px + env(safe-area-inset-top, 0px));
+    --pad-right: 12px;
+    --pad-left: 12px;
     padding-bottom: calc(var(--tabbar-h) + 28px);
-    padding-left: 12px;
   }
 
-  .topbar { position: relative; column-gap: 8px; }
+  .topbar { column-gap: 8px; }
   .nav, .account > .email, .account > .settings-link, .account > button { display: none; }
   .account { flex: 1 1 0; justify-content: flex-end; text-align: right; }
   .gear { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; }
   .gear[data-active="true"] { color: var(--primary); border-color: var(--primary); }
   .gear .icon { width: 20px; height: 20px; }
   .account-menu {
-    position: absolute; top: calc(100% + 6px); right: 0; z-index: 20;
+    position: absolute; top: calc(100% - 2px); right: var(--pad-right); z-index: 20;
     display: grid; gap: 4px; min-width: 200px; max-width: 100%; padding: 8px;
     background: var(--surface); border: 1px solid var(--outline); border-radius: 8px;
     box-shadow: 0 12px 24px rgba(0, 0, 0, .45);
@@ -636,3 +652,68 @@ dialog.choice p { margin: 0 0 16px; }
      clear of the raised +. */
   .trade-form .form-actions, .settings-bar { bottom: var(--tabbar-h); padding-bottom: 30px; }
 }
+
+/* Pop-up (ui/tip.js): hover with a mouse, tap on touch screens. */
+.tip {
+  position: fixed; z-index: 30;
+  width: max-content; max-width: min(300px, calc(100vw - 16px));
+  padding: 8px 10px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--outline); border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .45);
+  font-size: 12px; line-height: 17px; overflow-wrap: anywhere;
+  pointer-events: none; /* with a mouse it never gets between the pointer and its target */
+}
+@media not all and (hover: hover) and (pointer: fine) {
+  .tip { pointer-events: auto; } /* a tap on it closes it */
+}
+.tip .pnl, .tip-num, .day-lines .pnl { font-family: var(--mono); }
+.tip-details { display: grid; grid-template-columns: auto auto; gap: 2px 12px; }
+.tip-label { color: var(--muted); }
+.tip-wide { grid-column: 1 / -1; }
+.tip-head { color: var(--muted); margin-bottom: 4px; }
+.tip-total { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--outline); }
+
+.day-sides { display: flex; align-items: center; gap: 12px; }
+.day-sides svg { flex: none; }
+.day-lines { display: grid; gap: 2px; font-size: 12px; }
+
+.dash-day:focus-visible { outline: 1px solid var(--primary); outline-offset: 0; }
+.dash-day { -webkit-tap-highlight-color: transparent; }
+.dash-day[aria-describedby] { background: rgba(154, 163, 176, .14); }
+
+/* Donut segments: the centre figure lets the pointer through to the ring. */
+.donut-centre { pointer-events: none; }
+.donut circle[tabindex]:focus { outline: none; }
+.donut circle[tabindex]:hover, .donut circle[tabindex]:focus-visible { stroke-width: 20; }
+
+/* With a mouse, the donut's pop-ups show what Long against short did (Nott, 30 Dec 2026).
+   Phones and touch screens keep the card. */
+@media (hover: hover) and (pointer: fine) {
+  .dash-by-type { display: none; }
+}
+
+/* Sheet: the held-days marker after a name. */
+.sheet-table .held {
+  display: inline-flex; align-items: center; gap: 3px;
+  min-width: 0; padding: 0 2px; margin: 0;
+  border: 0; background: none; color: var(--muted);
+  font: 500 11px/16px var(--mono); letter-spacing: 0; text-transform: none;
+  vertical-align: baseline; white-space: nowrap;
+}
+.sheet-table .held-icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.sheet-table .held-days { text-decoration: underline dotted; text-underline-offset: 3px; }
+.sheet-table .held:hover, .sheet-table .held[aria-describedby] { color: var(--text); }
+@media (max-width: 480px) {
+  /* A full-size tap target that does not make the row taller. */
+  .sheet-table .held { min-height: 36px; min-width: 36px; margin: -9px 0; justify-content: center; vertical-align: middle; }
+}
+
+/* Running P/L: the guide shows only while its pop-up does. A sideways drag moves along the line;
+   up and down still scrolls the page. */
+.chart-box[tabindex] { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.chart-box:focus-visible { outline: 1px solid var(--primary); }
+.chart-hover { display: none; }
+.chart-box[aria-describedby] .chart-hover { display: inline; }
+.chart-guide { stroke: var(--muted); stroke-dasharray: 3 3; }
+.chart-cursor { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
