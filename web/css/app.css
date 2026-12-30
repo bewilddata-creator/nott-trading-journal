@@ -74,6 +74,9 @@ button, input, select, textarea { font-family: inherit; }
 .note { color: var(--ink2); font-size: 14px; margin-top: auto; }
 .note b { color: var(--ink); }
 
+/* The hidden attribute always wins, whatever display a component sets. */
+[hidden] { display: none !important; }
+
 /* page layout */
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }

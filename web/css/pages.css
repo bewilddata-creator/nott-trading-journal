@@ -160,7 +160,6 @@
   .step-note:not(:has(span:not(:empty))) { display: none; }
   .step { display: flex; flex-direction: column; gap: 14px; animation: fromRight .35s cubic-bezier(.2,.8,.2,1); }
   .step.back { animation-name: fromLeft; }
-  .step[hidden] { display: none; }
   .trade-steps .field > label, .trade-steps .field > .label { font-size: 14px; }
   .trade-steps .field small { font-size: 13px; font-weight: 500; color: var(--ink3); }
   .trade-steps input:not([type="checkbox"]), .trade-steps select { min-height: 50px; border-radius: 16px; padding: 0 16px; scroll-margin-bottom: 28px; }
@@ -194,6 +193,5 @@
   .dockwrap .form-alert:empty { display: none; }
   .dock { display: flex; gap: 10px; }
   .dock .btn { flex: 1; padding: 0 12px; box-shadow: 0 14px 30px -14px rgba(24,32,52,.5); }
-  .dock .btn[hidden] { display: none; }
   .dock .btn.back { flex: 0 0 80px; }
 }

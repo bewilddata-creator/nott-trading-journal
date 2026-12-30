@@ -11,6 +11,8 @@ import {
 } from './trade-form.js';
 import { editHash } from './trades-panel.js';
 
+const STEP_GUARD_MS = 400;
+
 export function mountSteps(v) {
   bindView(v);
   const box = (className, ...children) => {
@@ -64,7 +66,13 @@ export function mountSteps(v) {
   const head = box('step-head', count, button('Cancel', 'link', v.onCancel), box('step-note', v.draftEl, v.savedEl));
 
   const back = button('Back', 'btn back', () => go(v.step - 1));
-  const next = button('', 'btn pri', () => (v.step < STEPS.length - 1 ? forward() : v.onSave()));
+  // A double tap on the last Next would land on Save: taps right after a step change are ignored.
+  let steppedAt = -Infinity;
+  const next = button('', 'btn pri', () => {
+    if (performance.now() - steppedAt < STEP_GUARD_MS) return;
+    if (v.step < STEPS.length - 1) forward();
+    else v.onSave();
+  });
   const remove = v.form.isNew ? null : button('Delete trade', 'btn danger', v.onDelete);
   v.saveButton = next;
   v.actionMsgEl = el('p', { className: 'form-alert alert-text', role: 'alert' });
@@ -86,6 +94,7 @@ export function mountSteps(v) {
   function go(step) {
     sections[step].classList.toggle('back', step < v.step);
     v.step = step;
+    steppedAt = performance.now();
     paint();
     window.scrollTo(0, 0);
   }
@@ -155,6 +164,8 @@ function listChips(v, key, label) {
       drawn = sig;
       group.replaceChildren(...chips(values, current, (value) => pickValue(key, value)).children, toggle);
       v.focusEls[key] = group.firstElementChild;
+      // The new button takes over the error state of the one it replaces.
+      v.focusEls[key].setAttribute('aria-invalid', String(!!v.errEls[key]?.textContent));
     }
     [...group.children].forEach((b, i) => {
       if (b !== toggle) b.setAttribute('aria-pressed', String(values[i] === current));
